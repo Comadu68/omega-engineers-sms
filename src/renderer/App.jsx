@@ -19,6 +19,8 @@ export default function App() {
   const [isFirstRun, setIsFirstRun] = useState(null)
   const [currentUser, setCurrentUser] = useState(null)
   const [activeTab, setActiveTab] = useState('dashboard')
+  // Browser Dev Mode fallback flag when Electron preload bridge is unavailable
+  const [isDesktopEnvironment, setIsDesktopEnvironment] = useState(true)
 
   // Cross-screen contextual state
   const [jobCardPrefill, setJobCardPrefill] = useState(null)
@@ -28,6 +30,12 @@ export default function App() {
   const [appointmentModalTrigger, setAppointmentModalTrigger] = useState(0)
 
   const checkInitialStatus = async () => {
+    // Guard against running outside Electron before Browser Dev Bridge attaches window.omega
+    if (!window.omega || !window.omega.auth) {
+      setIsDesktopEnvironment(false)
+      setIsFirstRun(false)
+      return
+    }
     try {
       const firstRun = await window.omega.auth.isFirstRun()
       setIsFirstRun(firstRun)
