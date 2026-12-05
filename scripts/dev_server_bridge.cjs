@@ -1,10 +1,10 @@
 const path = require('path')
 const dbHelper = require('../src/database/db.cjs')
 
-// Target the AppData DB if it exists, otherwise local db (allow OMEGA_DEV_DB_PATH override for isolated smoke tests)
+// Target the AppData DB if it exists, otherwise local db (allow test override via OMEGA_BRIDGE_DB_PATH)
 const appDataDb = path.join(process.env.APPDATA || '', 'omega-engineers-service-station', 'data', 'omega_service_station.db')
 const localDb = path.join(__dirname, '..', '.local_data', 'data', 'omega_service_station.db')
-const targetDb = process.env.OMEGA_DEV_DB_PATH || (require('fs').existsSync(appDataDb) ? appDataDb : localDb)
+const targetDb = process.env.OMEGA_BRIDGE_DB_PATH || (require('fs').existsSync(appDataDb) ? appDataDb : localDb)
 
 dbHelper.initDb(targetDb)
 
@@ -22,7 +22,31 @@ const reportService = require('../src/main/services/reportService.cjs')
 const settingsService = require('../src/main/services/settingsService.cjs')
 const backupService = require('../src/main/services/backupService.cjs')
 
+// Mirror RBAC role matrices and caller guards from src/main/ipc/*.cjs
+const APPOINTMENT_READ_ROLES = ['admin_owner', 'receptionist_service_advisor', 'mechanic']
+const APPOINTMENT_WRITE_ROLES = ['admin_owner', 'receptionist_service_advisor']
+const INVENTORY_READ_ROLES = ['admin_owner', 'inventory_billing', 'mechanic', 'receptionist_service_advisor']
+const INVENTORY_WRITE_ROLES = ['admin_owner', 'inventory_billing']
+const EXPENSE_ROLES = ['admin_owner', 'inventory_billing']
+
 let activeSessionUser = null
+
+const requireBridgeCaller = (caller) => {
+  if (!caller || !caller.id) {
+    throw new Error('Access denied: Authentication required.')
+  }
+  return caller
+}
+
+const requireBridgeRole = (roles, caller) => {
+  requireBridgeCaller(caller)
+  return authService.requireRole(roles, caller)
+}
+
+const requireBridgeAdmin = (caller) => {
+  requireBridgeCaller(caller)
+  return authService.requireAdminCaller(caller)
+}
 
 async function handleIpc(channel, args) {
   const caller = activeSessionUser ? { id: activeSessionUser.id, callerUserId: activeSessionUser.id, role: activeSessionUser.role } : null
@@ -36,7 +60,7 @@ async function handleIpc(channel, args) {
     case 'db:health':
       return { ok: true, dbPath: targetDb }
 
-    // Auth
+    // Auth (parity with src/main/ipc/auth.ipc.cjs)
     case 'auth:isFirstRun':
       return authService.isFirstRun()
     case 'auth:setupAdmin': {
@@ -50,7 +74,6 @@ async function handleIpc(channel, args) {
       return user
     }
     case 'auth:logout':
-      // Mirror src/main/ipc/auth.ipc.cjs: record logout audit and clear authService session state
       if (activeSessionUser && activeSessionUser.id) {
         authService.recordLogoutAudit(activeSessionUser.id)
       }
@@ -58,16 +81,25 @@ async function handleIpc(channel, args) {
       authService.logout()
       return { success: true }
     case 'auth:getCurrentUser':
-      // Non-throwing session lookup matching src/main/ipc/auth.ipc.cjs (returns null when unauthenticated)
+      // Return active bridge session user or null when unauthenticated (non-throwing, matching auth.ipc.cjs)
       return activeSessionUser || null
     case 'auth:getUsers':
+      requireBridgeAdmin(caller)
       return authService.getUsers(caller)
     case 'auth:createUser':
+      requireBridgeAdmin(caller)
       return authService.createUser(args, caller)
     case 'auth:updateUser':
+      requireBridgeAdmin(caller)
       return authService.updateUser(args.id, args.data, caller)
-    case 'auth:changePassword':
-      return authService.changePassword(args.id, args.newPassword, { ...args, callerUserId: caller ? caller.id : null })
+    case 'auth:changePassword': {
+      requireBridgeCaller(caller)
+      const { id, newPassword, currentPassword } = args || {}
+      return authService.changePassword(id, newPassword, {
+        callerUserId: caller.id,
+        currentPassword
+      })
+    }
 
     // Customers
     case 'customers:list':
@@ -97,22 +129,22 @@ async function handleIpc(channel, args) {
 
     // Appointments (RBAC parity with src/main/ipc/appointments.ipc.cjs)
     case 'appointments:list':
-      authService.requireRole(['admin_owner', 'receptionist_service_advisor', 'mechanic'], caller)
+      requireBridgeRole(APPOINTMENT_READ_ROLES, caller)
       return appointmentService.list(args || {})
     case 'appointments:get':
-      authService.requireRole(['admin_owner', 'receptionist_service_advisor', 'mechanic'], caller)
+      requireBridgeRole(APPOINTMENT_READ_ROLES, caller)
       return appointmentService.get(args)
     case 'appointments:getMonthlyAvailability':
-      authService.requireRole(['admin_owner', 'receptionist_service_advisor', 'mechanic'], caller)
+      requireBridgeRole(APPOINTMENT_READ_ROLES, caller)
       return appointmentService.getMonthlyAvailability(args.year, args.month)
     case 'appointments:checkAvailability':
-      authService.requireRole(['admin_owner', 'receptionist_service_advisor', 'mechanic'], caller)
+      requireBridgeRole(APPOINTMENT_READ_ROLES, caller)
       return appointmentService.checkAvailability(args)
     case 'appointments:create':
-      authService.requireRole(['admin_owner', 'receptionist_service_advisor'], caller)
+      requireBridgeRole(APPOINTMENT_WRITE_ROLES, caller)
       return appointmentService.create({ ...args, userId: caller?.id })
     case 'appointments:updateStatus':
-      authService.requireRole(['admin_owner', 'receptionist_service_advisor'], caller)
+      requireBridgeRole(APPOINTMENT_WRITE_ROLES, caller)
       return appointmentService.updateStatus(args.id, args.status)
 
     // Mechanics
@@ -149,40 +181,40 @@ async function handleIpc(channel, args) {
     case 'jobs:removePart':
       return jobService.removePart(args)
 
-    // Inventory (RBAC & channel parity with src/main/ipc/inventory.ipc.cjs)
+    // Inventory (RBAC & supplier/GRN parity with src/main/ipc/inventory.ipc.cjs)
     case 'inventory:list':
-      authService.requireRole(['admin_owner', 'inventory_billing', 'mechanic', 'receptionist_service_advisor'], caller)
+      requireBridgeRole(INVENTORY_READ_ROLES, caller)
       return inventoryService.list(args || {})
     case 'inventory:get':
-      authService.requireRole(['admin_owner', 'inventory_billing', 'mechanic', 'receptionist_service_advisor'], caller)
+      requireBridgeRole(INVENTORY_READ_ROLES, caller)
       return inventoryService.get(args)
     case 'inventory:createItem':
-      authService.requireRole(['admin_owner', 'inventory_billing'], caller)
+      requireBridgeRole(INVENTORY_WRITE_ROLES, caller)
       return inventoryService.createItem(args)
     case 'inventory:updateItem':
-      authService.requireRole(['admin_owner', 'inventory_billing'], caller)
+      requireBridgeRole(INVENTORY_WRITE_ROLES, caller)
       return inventoryService.updateItem(args.id, args.data)
     case 'inventory:receiveBatch':
-      authService.requireRole(['admin_owner', 'inventory_billing'], caller)
+      requireBridgeRole(INVENTORY_WRITE_ROLES, caller)
       return inventoryService.receiveBatch(args)
     case 'inventory:getSummary':
-      authService.requireRole(['admin_owner', 'inventory_billing', 'mechanic', 'receptionist_service_advisor'], caller)
+      requireBridgeRole(INVENTORY_READ_ROLES, caller)
       return inventoryService.getSummary()
     case 'inventory:getSuppliers':
-      authService.requireRole(['admin_owner', 'inventory_billing', 'mechanic', 'receptionist_service_advisor'], caller)
+      requireBridgeRole(INVENTORY_READ_ROLES, caller)
       return inventoryService.getSuppliers(args)
     case 'inventory:createSupplier':
-      authService.requireRole(['admin_owner', 'inventory_billing'], caller)
+      requireBridgeRole(INVENTORY_WRITE_ROLES, caller)
       return inventoryService.createSupplier(args)
     case 'inventory:updateSupplier':
-      authService.requireRole(['admin_owner', 'inventory_billing'], caller)
+      requireBridgeRole(INVENTORY_WRITE_ROLES, caller)
       return inventoryService.updateSupplier(args.id, args.data)
     case 'inventory:deactivateSupplier':
-      authService.requireRole(['admin_owner', 'inventory_billing'], caller)
+      requireBridgeRole(INVENTORY_WRITE_ROLES, caller)
       return inventoryService.deactivateSupplier(args.id, args.isActive)
     case 'inventory:getPurchaseBatches':
-      authService.requireRole(['admin_owner', 'inventory_billing', 'mechanic', 'receptionist_service_advisor'], caller)
-      return inventoryService.getPurchaseBatches(args)
+      requireBridgeRole(INVENTORY_READ_ROLES, caller)
+      return inventoryService.getPurchaseBatches(args || {})
 
     // Invoices
     case 'invoices:list':
@@ -204,52 +236,52 @@ async function handleIpc(channel, args) {
 
     // Expenses (RBAC parity with src/main/ipc/expenses.ipc.cjs)
     case 'expenses:list':
-      authService.requireRole(['admin_owner', 'inventory_billing'], caller)
+      requireBridgeRole(EXPENSE_ROLES, caller)
       return expenseService.list(args || {})
     case 'expenses:create':
-      authService.requireRole(['admin_owner', 'inventory_billing'], caller)
+      requireBridgeRole(EXPENSE_ROLES, caller)
       return expenseService.create({ ...args, userId: caller?.id })
     case 'expenses:remove':
-      authService.requireRole(['admin_owner', 'inventory_billing'], caller)
+      requireBridgeRole(EXPENSE_ROLES, caller)
       return expenseService.remove(args)
     case 'expenses:getCategories':
-      authService.requireRole(['admin_owner', 'inventory_billing'], caller)
+      requireBridgeRole(EXPENSE_ROLES, caller)
       return expenseService.getCategories()
 
-    // Reports (admin RBAC & service method parity with src/main/ipc/reports.ipc.cjs and reportService.cjs)
+    // Reports (admin-only RBAC & exact method names matching reportService.cjs)
     case 'reports:dailySummary':
-      authService.requireAdminCaller(caller)
+      requireBridgeAdmin(caller)
       return reportService.dailySummary(args)
     case 'reports:jobCards':
-      authService.requireAdminCaller(caller)
+      requireBridgeAdmin(caller)
       return reportService.jobCardsReport(args || {})
     case 'reports:sales':
-      authService.requireAdminCaller(caller)
+      requireBridgeAdmin(caller)
       return reportService.salesReport(args || {})
     case 'reports:inventory':
-      authService.requireAdminCaller(caller)
+      requireBridgeAdmin(caller)
       return reportService.inventoryReport()
     case 'reports:mechanicPerformance':
-      authService.requireAdminCaller(caller)
+      requireBridgeAdmin(caller)
       return reportService.mechanicPerformanceReport(args || {})
 
-    // Backup (admin RBAC parity with src/main/ipc/backup.ipc.cjs)
+    // Backup (admin-only RBAC parity with src/main/ipc/backup.ipc.cjs)
     case 'backup:create':
-      authService.requireAdminCaller(caller)
+      requireBridgeAdmin(caller)
       return backupService.createBackup()
     case 'backup:list':
       return backupService.listBackups()
     case 'backup:restore':
-      authService.requireAdminCaller(caller)
+      requireBridgeAdmin(caller)
       return backupService.restoreBackup(args)
     case 'backup:openFolder':
-      authService.requireAdminCaller(caller)
+      requireBridgeAdmin(caller)
       return { success: true }
     case 'backup:selectFile':
-      authService.requireAdminCaller(caller)
+      requireBridgeAdmin(caller)
       return null
 
-    // Settings (method parity with src/main/services/settingsService.cjs)
+    // Settings (exact method names matching settingsService.cjs)
     case 'settings:getAll':
       return settingsService.getAll()
     case 'settings:get':

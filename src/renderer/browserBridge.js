@@ -2,6 +2,7 @@
  * Browser Development Bridge
  * Enables full end-to-end testing in standard web browsers (Chrome/Edge)
  * by proxying window.omega calls through Vite's local dev server to SQLite.
+ * Channel names and parameter shapes mirror src/preload/preload.cjs.
  */
 export function initBrowserBridge() {
   if (typeof window === 'undefined' || window.omega) return
@@ -34,7 +35,6 @@ export function initBrowserBridge() {
       setupAdmin: (p) => invoke('auth:setupAdmin', p),
       login: (c) => invoke('auth:login', c),
       logout: () => invoke('auth:logout'),
-      // Parity with src/preload/preload.cjs auth:getCurrentUser channel
       getCurrentUser: () => invoke('auth:getCurrentUser'),
       getUsers: () => invoke('auth:getUsers'),
       createUser: (p) => invoke('auth:createUser', p),
@@ -84,6 +84,7 @@ export function initBrowserBridge() {
       addPart: (jId, pd) => invoke('jobs:addPart', { jobId: jId, partData: pd }),
       removePart: (jpId) => invoke('jobs:removePart', jpId)
     },
+    // Keep inventory channels & supplier/GRN signatures aligned with src/preload/preload.cjs
     inventory: {
       list: (f) => invoke('inventory:list', f),
       get: (id) => invoke('inventory:get', id),
@@ -91,7 +92,6 @@ export function initBrowserBridge() {
       updateItem: (id, d) => invoke('inventory:updateItem', { id, data: d }),
       receiveBatch: (d) => invoke('inventory:receiveBatch', d),
       getSummary: () => invoke('inventory:getSummary'),
-      // Parity with src/preload/preload.cjs supplier CRUD and GRN batch channels
       getSuppliers: (options) => invoke('inventory:getSuppliers', options),
       createSupplier: (d) => invoke('inventory:createSupplier', d),
       updateSupplier: (id, d) => invoke('inventory:updateSupplier', { id, data: d }),
