@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Package, AlertTriangle, Receipt, Plus, Search, CheckCircle2, Pencil } from 'lucide-react'
+import { Package, AlertTriangle, Receipt, Plus, Search, CheckCircle2, Pencil, Building2 } from 'lucide-react'
 import { Modal } from '../components/Modal'
 import { Badge } from '../components/Badge'
 
@@ -71,7 +71,14 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
   })
 
   const [formError, setFormError] = useState('')
+  const [toolbarNotice, setToolbarNotice] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // Inline quick-add supplier state inside Add Item, Edit Item, and Receive Batch modals
+  // (avoids nested modal backdrops when creating a supplier mid-form)
+  const [supplierQuickAddTarget, setSupplierQuickAddTarget] = useState(null) // 'item' | 'editItem' | 'batch' | null
+  const [newSupplierForm, setNewSupplierForm] = useState({ name: '', phone: '', address: '' })
+  const [isCreatingSupplier, setIsCreatingSupplier] = useState(false)
 
   // Supplier Add / Edit Modal State (SCRUM-24 & SCRUM-29)
   const [isAddSupplierOpen, setIsAddSupplierOpen] = useState(false)
@@ -94,6 +101,8 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
         category: selectedCategory !== 'all' ? selectedCategory : null,
         lowStockOnly
       }
+      // Maintain both active-only suppliers (for item/batch dropdowns) and allSuppliers
+      // (for Purchase Invoices / GRN filtering, respecting showInactiveSuppliers).
       const [itemsList, catalogItems, lowList, sum, activeSupps, fullSupps, batchesList] = await Promise.all([
         window.omega.inventory.list(filters),
         window.omega.inventory.list({}),
@@ -124,6 +133,8 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
     loadInventory()
   }, [search, selectedCategory, lowStockOnly, showInactiveSuppliers, purchaseFilterSupplierId, purchaseSearch])
 
+  // Clear parent App.jsx's inventoryPrefillReceive state via onClearPrefill once consumed
+  // so revisiting the Inventory tab does not re-open the Receive Stock modal unexpectedly.
   useEffect(() => {
     if (prefillReceiveItem) {
       openReceiveBatchFor(prefillReceiveItem)
@@ -144,6 +155,8 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
 
   const openReceiveBatchFor = (item, prefillRecommended = false) => {
     setFormError('')
+    setToolbarNotice('')
+    setSupplierQuickAddTarget(null)
     const recommendedQty = prefillRecommended && item.recommendedReorderQty > 0
       ? String(item.recommendedReorderQty)
       : ''
@@ -164,6 +177,118 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
     })
     setIsReceiveBatchOpen(true)
   }
+
+  const handleQuickCreateSupplier = async (target) => {
+    setFormError('')
+    const cleanName = newSupplierForm.name.trim()
+    if (!cleanName) {
+      setFormError('Supplier name is required.')
+      return
+    }
+    try {
+      setIsCreatingSupplier(true)
+      const created = await window.omega.inventory.createSupplier({
+        name: cleanName,
+        phone: newSupplierForm.phone.trim(),
+        address: newSupplierForm.address.trim()
+      })
+      // Refresh both active-only `suppliers` (for item/batch dropdowns) and `allSuppliers`
+      // (for Purchase Invoices / GRN filter) so the new supplier appears everywhere immediately.
+      const [activeSupps, fullSupps] = await Promise.all([
+        window.omega.inventory.getSuppliers({ includeInactive: false }),
+        window.omega.inventory.getSuppliers({ includeInactive: showInactiveSuppliers })
+      ])
+      setSuppliers(activeSupps)
+      setAllSuppliers(fullSupps)
+      if (created && created.id) {
+        if (target === 'item' || target === 'editItem') {
+          setItemForm((prev) => ({ ...prev, defaultSupplierId: String(created.id) }))
+        } else if (target === 'batch') {
+          setBatchForm((prev) => ({ ...prev, supplierId: String(created.id) }))
+        }
+      }
+      setNewSupplierForm({ name: '', phone: '', address: '' })
+      setSupplierQuickAddTarget(null)
+    } catch (err) {
+      setFormError(err.message || 'Failed to create supplier.')
+    } finally {
+      setIsCreatingSupplier(false)
+    }
+  }
+
+  const renderSupplierField = (target, label, selectedId, onChangeId) => (
+    <div className="form-group">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+        <label className="form-label" style={{ margin: 0 }}>{label}</label>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          style={{ padding: '2px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+          onClick={() => {
+            setFormError('')
+            setNewSupplierForm({ name: '', phone: '', address: '' })
+            setSupplierQuickAddTarget(supplierQuickAddTarget === target ? null : target)
+          }}
+        >
+          <Plus size={11} />
+          <span>{supplierQuickAddTarget === target ? 'Close' : 'Add Supplier'}</span>
+        </button>
+      </div>
+      <select
+        className="form-select"
+        value={selectedId}
+        onChange={(e) => onChangeId(e.target.value)}
+      >
+        <option value="">-- None / Select Supplier --</option>
+        {suppliers.map((s) => (
+          <option key={s.id} value={s.id}>{s.name}</option>
+        ))}
+      </select>
+      {supplierQuickAddTarget === target && (
+        <div style={{ marginTop: '8px', padding: '10px', background: 'var(--bg-main)', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
+          <div style={{ fontSize: '11px', fontWeight: 700, marginBottom: '6px', color: 'var(--text-main)' }}>
+            Quick Add Supplier
+          </div>
+          <div className="form-row" style={{ marginBottom: '6px' }}>
+            <input
+              type="text"
+              className="form-input"
+              style={{ fontSize: '12px', padding: '6px 8px' }}
+              value={newSupplierForm.name}
+              onChange={(e) => setNewSupplierForm({ ...newSupplierForm, name: e.target.value })}
+              placeholder="Supplier name *"
+            />
+            <input
+              type="text"
+              className="form-input"
+              style={{ fontSize: '12px', padding: '6px 8px' }}
+              value={newSupplierForm.phone}
+              onChange={(e) => setNewSupplierForm({ ...newSupplierForm, phone: e.target.value })}
+              placeholder="Phone (optional)"
+            />
+          </div>
+          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setSupplierQuickAddTarget(null)}
+              disabled={isCreatingSupplier}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => handleQuickCreateSupplier(target)}
+              disabled={isCreatingSupplier}
+            >
+              {isCreatingSupplier ? 'Adding...' : 'Save Supplier'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
 
   const handleCreateItem = async (e) => {
     e.preventDefault()
@@ -387,23 +512,12 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
       setEditingSupplier(null)
       setSupplierForm({ name: '', phone: '', address: '', notes: '' })
       setSupplierTargetContext(null)
+      // Refresh full inventory data so both active-only `suppliers` and `allSuppliers` stay in sync.
       loadInventory()
     } catch (err) {
       setSupplierFormError(err.message || 'Failed to save supplier.')
     } finally {
       setIsSupplierSubmitting(false)
-    }
-  }
-
-  const handleToggleSupplierActive = async (supplier) => {
-    const nextState = supplier.is_active ? 0 : 1
-    const actionWord = nextState === 0 ? 'Deactivate' : 'Reactivate'
-    if (!window.confirm(`${actionWord} supplier "${supplier.name}"?`)) return
-    try {
-      await window.omega.inventory.deactivateSupplier(supplier.id, nextState)
-      loadInventory()
-    } catch (err) {
-      alert(err.message || 'Failed to update supplier status.')
     }
   }
 
@@ -494,10 +608,28 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
             className="btn btn-secondary btn-sm"
             style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
             onClick={() => {
-              if (items.length > 0) {
-                openReceiveBatchFor(items[0])
+              setEditingSupplier(null)
+              setSupplierFormError('')
+              setSupplierForm({ name: '', phone: '', address: '', notes: '' })
+              setSupplierTargetContext(null)
+              setToolbarNotice('')
+              setIsAddSupplierOpen(true)
+            }}
+          >
+            <Building2 size={14} />
+            <span>+ Add Supplier</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+            onClick={() => {
+              // Fall back to unfiltered `allItems` if active catalog filters yield no rows
+              const target = items[0] || allItems[0]
+              if (target) {
+                openReceiveBatchFor(target)
               } else {
-                alert('Please add an inventory item first.')
+                setToolbarNotice('Add at least one inventory item first before receiving a stock batch.')
               }
             }}
           >
@@ -510,6 +642,8 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
             style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
             onClick={() => {
               setFormError('')
+              setToolbarNotice('')
+              setSupplierQuickAddTarget(null)
               setItemForm({
                 sku: '',
                 name: '',
@@ -529,6 +663,12 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
           </button>
         </div>
       </div>
+
+      {toolbarNotice && (
+        <div style={{ background: '#FEF3C7', color: '#92400E', padding: '10px 14px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px', border: '1px solid #FCD34D' }}>
+          {toolbarNotice}
+        </div>
+      )}
 
       {/* =================================================================== */}
       {/* VIEW 1: ALL STOCK ITEMS CATALOG (SCRUM-24)                          */}
@@ -962,6 +1102,8 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                 onClick={() => {
                   setFormError('')
+                  setToolbarNotice('')
+                  setSupplierQuickAddTarget(null)
                   setEditingItem(selectedItemDetail)
                   setItemForm({
                     sku: selectedItemDetail.sku || '',
@@ -1136,42 +1278,12 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
                 </select>
               </div>
 
-              <div className="form-group">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <label className="form-label" style={{ margin: 0 }}>Default Supplier</label>
-                  <button
-                    type="button"
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: 'var(--primary, #2563EB)',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      padding: 0
-                    }}
-                    onClick={() => {
-                      setEditingSupplier(null)
-                      setSupplierFormError('')
-                      setSupplierForm({ name: '', phone: '', address: '', notes: '' })
-                      setSupplierTargetContext('itemForm')
-                      setIsAddSupplierOpen(true)
-                    }}
-                  >
-                    + New Supplier
-                  </button>
-                </div>
-                <select
-                  className="form-select"
-                  value={itemForm.defaultSupplierId}
-                  onChange={(e) => setItemForm({ ...itemForm, defaultSupplierId: e.target.value })}
-                >
-                  <option value="">-- None / Select Supplier --</option>
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
-                  ))}
-                </select>
-              </div>
+              {renderSupplierField(
+                'item',
+                'Default Supplier',
+                itemForm.defaultSupplierId,
+                (val) => setItemForm({ ...itemForm, defaultSupplierId: val })
+              )}
             </div>
 
             <div className="form-row">
@@ -1197,6 +1309,17 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
                   placeholder="e.g. 5"
                 />
               </div>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Notes (Optional)</label>
+              <input
+                type="text"
+                className="form-input"
+                value={itemForm.notes}
+                onChange={(e) => setItemForm({ ...itemForm, notes: e.target.value })}
+                placeholder="Compatible models, shelf location, etc."
+              />
             </div>
 
             {/* Optional Initial Stock Batch */}
@@ -1275,6 +1398,7 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
                 required
               >
                 <option value="">Select item...</option>
+                {/* Prefer unfiltered `allItems` so GRN receiving works even when catalog search/category filters hide items. */}
                 {(allItems.length > 0 ? allItems : items).map((i) => (
                   <option key={i.id} value={i.id}>
                     {i.name} ({i.sku}) • Current Stock: {i.totalStock}
@@ -1322,42 +1446,12 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
                   required
                 />
               </div>
-              <div className="form-group">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <label className="form-label" style={{ margin: 0 }}>Supplier</label>
-                  <button
-                    type="button"
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: 'var(--primary, #2563EB)',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      padding: 0
-                    }}
-                    onClick={() => {
-                      setEditingSupplier(null)
-                      setSupplierFormError('')
-                      setSupplierForm({ name: '', phone: '', address: '', notes: '' })
-                      setSupplierTargetContext('batchForm')
-                      setIsAddSupplierOpen(true)
-                    }}
-                  >
-                    + New Supplier
-                  </button>
-                </div>
-                <select
-                  className="form-select"
-                  value={batchForm.supplierId}
-                  onChange={(e) => setBatchForm({ ...batchForm, supplierId: e.target.value })}
-                >
-                  <option value="">-- None / Select Supplier --</option>
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
-                  ))}
-                </select>
-              </div>
+              {renderSupplierField(
+                'batch',
+                'Supplier',
+                batchForm.supplierId,
+                (val) => setBatchForm({ ...batchForm, supplierId: val })
+              )}
             </div>
 
             <div className="form-row">
@@ -1480,47 +1574,17 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
                 </select>
               </div>
 
-              <div className="form-group">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <label className="form-label" style={{ margin: 0 }}>Default Supplier</label>
-                  <button
-                    type="button"
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: 'var(--primary, #2563EB)',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      padding: 0
-                    }}
-                    onClick={() => {
-                      setEditingSupplier(null)
-                      setSupplierFormError('')
-                      setSupplierForm({ name: '', phone: '', address: '', notes: '' })
-                      setSupplierTargetContext('editItem')
-                      setIsAddSupplierOpen(true)
-                    }}
-                  >
-                    + New Supplier
-                  </button>
-                </div>
-                <select
-                  className="form-select"
-                  value={itemForm.defaultSupplierId}
-                  onChange={(e) => setItemForm({ ...itemForm, defaultSupplierId: e.target.value })}
-                >
-                  <option value="">-- None / Select Supplier --</option>
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
-                  ))}
-                </select>
-              </div>
+              {renderSupplierField(
+                'editItem',
+                'Default Supplier',
+                itemForm.defaultSupplierId,
+                (val) => setItemForm({ ...itemForm, defaultSupplierId: val })
+              )}
             </div>
 
             <div className="form-row">
               <div className="form-group">
-                <label className="form-label">Selling Price (Rs.)</label>
+                <label className="form-label">Selling Price (Rs.) <span className="req">*</span></label>
                 <input
                   type="number"
                   step="any"
