@@ -30,7 +30,8 @@ export default function App() {
   const [appointmentModalTrigger, setAppointmentModalTrigger] = useState(0)
 
   const checkInitialStatus = async () => {
-    // Guard against running outside Electron before Browser Dev Bridge attaches window.omega
+    // Unified App shell combines Browser Dev Mode window.omega?.auth guard,
+    // Suppliers tab routing, and inventoryPrefillReceive state cleanup.
     if (!window.omega || !window.omega.auth) {
       setIsDesktopEnvironment(false)
       setIsFirstRun(false)
@@ -191,6 +192,8 @@ export default function App() {
           setSelectedJobId(null)
           setSelectedInvoiceId(null)
           setJobCardPrefill(null)
+          // Clear any pending Receive Stock prefill when navigating via sidebar
+          setInventoryPrefillReceive(null)
         }}
         currentUser={currentUser}
         onLogout={handleLogout}
@@ -254,6 +257,7 @@ export default function App() {
             {activeTab === 'inventory' && (
               <Inventory
                 prefillReceiveItem={inventoryPrefillReceive}
+                onClearPrefill={() => setInventoryPrefillReceive(null)}
               />
             )}
 

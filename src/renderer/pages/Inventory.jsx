@@ -15,9 +15,10 @@ const CATEGORIES = [
   'General Spares'
 ]
 
-export const Inventory = ({ prefillReceiveItem = null }) => {
+export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) => {
   const [activeView, setActiveView] = useState('catalog') // 'catalog' | 'danger' | 'purchases'
   const [items, setItems] = useState([])
+  const [allItems, setAllItems] = useState([])
   const [dangerItems, setDangerItems] = useState([])
   const [summary, setSummary] = useState({
     totalItems: 0,
@@ -93,8 +94,9 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
         category: selectedCategory !== 'all' ? selectedCategory : null,
         lowStockOnly
       }
-      const [itemsList, lowList, sum, activeSupps, fullSupps, batchesList] = await Promise.all([
+      const [itemsList, catalogItems, lowList, sum, activeSupps, fullSupps, batchesList] = await Promise.all([
         window.omega.inventory.list(filters),
+        window.omega.inventory.list({}),
         window.omega.inventory.list({ lowStockOnly: true }),
         window.omega.inventory.getSummary(),
         window.omega.inventory.getSuppliers({ includeInactive: false }),
@@ -105,6 +107,7 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
         })
       ])
       setItems(itemsList)
+      setAllItems(catalogItems)
       setDangerItems(lowList)
       setSummary(sum)
       setSuppliers(activeSupps)
@@ -124,6 +127,9 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
   useEffect(() => {
     if (prefillReceiveItem) {
       openReceiveBatchFor(prefillReceiveItem)
+      if (onClearPrefill) {
+        onClearPrefill()
+      }
     }
   }, [prefillReceiveItem])
 
@@ -182,8 +188,8 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
 
     const trimmedSell = String(itemForm.currentSellingPrice ?? '').trim()
     const sellPrice = Number(trimmedSell)
-    if (trimmedSell !== '' && (!Number.isFinite(sellPrice) || sellPrice < 0)) {
-      setFormError('Current selling price must be a non-negative finite number.')
+    if (trimmedSell === '' || !Number.isFinite(sellPrice) || sellPrice < 0) {
+      setFormError('Current selling price is required and must be a non-negative number.')
       return
     }
 
@@ -196,9 +202,9 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
         return
       }
       const trimmedCost = String(itemForm.initialUnitCost ?? '').trim()
-      const initCost = trimmedCost !== '' ? Number(trimmedCost) : 0
-      if (!Number.isFinite(initCost) || initCost < 0) {
-        setFormError('Initial unit cost must be a non-negative finite number.')
+      const initCost = Number(trimmedCost)
+      if (trimmedCost === '' || !Number.isFinite(initCost) || initCost < 0) {
+        setFormError('Initial unit cost is required when adding an initial stock batch.')
         return
       }
       initialBatch = {
@@ -257,9 +263,9 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
     }
 
     const trimmedCost = String(batchForm.unitCost ?? '').trim()
-    const cost = trimmedCost !== '' ? Number(trimmedCost) : 0
-    if (!Number.isFinite(cost) || cost < 0) {
-      setFormError('Unit cost must be a non-negative finite number.')
+    const cost = Number(trimmedCost)
+    if (trimmedCost === '' || !Number.isFinite(cost) || cost < 0) {
+      setFormError('Unit cost price is required and must be a non-negative number.')
       return
     }
 
@@ -312,8 +318,8 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
 
     const trimmedSell = String(itemForm.currentSellingPrice ?? '').trim()
     const sellPrice = Number(trimmedSell)
-    if (trimmedSell !== '' && (!Number.isFinite(sellPrice) || sellPrice < 0)) {
-      setFormError('Current selling price must be a non-negative finite number.')
+    if (trimmedSell === '' || !Number.isFinite(sellPrice) || sellPrice < 0) {
+      setFormError('Current selling price is required and must be a non-negative number.')
       return
     }
 
@@ -955,12 +961,13 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
                 className="btn btn-secondary"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                 onClick={() => {
+                  setFormError('')
                   setEditingItem(selectedItemDetail)
                   setItemForm({
                     sku: selectedItemDetail.sku || '',
                     name: selectedItemDetail.name,
-                    category: selectedItemDetail.category,
-                    defaultSupplierId: selectedItemDetail.defaultSupplierId || '',
+                    category: selectedItemDetail.category || CATEGORIES[0],
+                    defaultSupplierId: selectedItemDetail.defaultSupplierId ? String(selectedItemDetail.defaultSupplierId) : '',
                     minimumStockLevel: String(selectedItemDetail.minimumStockLevel),
                     currentSellingPrice: String(selectedItemDetail.currentSellingPrice),
                     notes: selectedItemDetail.notes || ''
@@ -1120,6 +1127,9 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
                   value={itemForm.category}
                   onChange={(e) => setItemForm({ ...itemForm, category: e.target.value })}
                 >
+                  {itemForm.category && !CATEGORIES.includes(itemForm.category) && (
+                    <option value={itemForm.category}>{itemForm.category}</option>
+                  )}
                   {CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>{cat}</option>
                   ))}
@@ -1265,7 +1275,7 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
                 required
               >
                 <option value="">Select item...</option>
-                {items.map((i) => (
+                {(allItems.length > 0 ? allItems : items).map((i) => (
                   <option key={i.id} value={i.id}>
                     {i.name} ({i.sku}) • Current Stock: {i.totalStock}
                   </option>
@@ -1372,6 +1382,28 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
                 />
               </div>
             </div>
+
+            <div className="form-row">
+              <div className="form-group">
+                <label className="form-label">Expiry Date (Optional)</label>
+                <input
+                  type="date"
+                  className="form-input"
+                  value={batchForm.expiryDate}
+                  onChange={(e) => setBatchForm({ ...batchForm, expiryDate: e.target.value })}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Batch Notes (Optional)</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={batchForm.notes}
+                  onChange={(e) => setBatchForm({ ...batchForm, notes: e.target.value })}
+                  placeholder="Optional purchase notes"
+                />
+              </div>
+            </div>
           </form>
         </Modal>
       )}
@@ -1439,6 +1471,9 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
                   value={itemForm.category}
                   onChange={(e) => setItemForm({ ...itemForm, category: e.target.value })}
                 >
+                  {itemForm.category && !CATEGORIES.includes(itemForm.category) && (
+                    <option value={itemForm.category}>{itemForm.category}</option>
+                  )}
                   {CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>{cat}</option>
                   ))}
@@ -1505,6 +1540,17 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
                   onChange={(e) => setItemForm({ ...itemForm, minimumStockLevel: e.target.value })}
                 />
               </div>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Notes (Optional)</label>
+              <input
+                type="text"
+                className="form-input"
+                value={itemForm.notes}
+                onChange={(e) => setItemForm({ ...itemForm, notes: e.target.value })}
+                placeholder="Compatible models, shelf location, etc."
+              />
             </div>
           </form>
         </Modal>
