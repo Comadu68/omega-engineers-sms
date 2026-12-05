@@ -1,4 +1,13 @@
 import React, { useEffect, useState } from 'react'
+import {
+  BarChart3,
+  ClipboardList,
+  Receipt,
+  Package,
+  Wrench,
+  Plus,
+  X
+} from 'lucide-react'
 import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
 
@@ -411,37 +420,47 @@ export const Reports = () => {
           <button
             type="button"
             className={`chip ${activeTab === 'daily' ? 'active' : ''}`}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             onClick={() => setActiveTab('daily')}
           >
-            📊 Daily Financial Summary
+            <BarChart3 size={14} />
+            <span>Daily Financial Summary</span>
           </button>
           <button
             type="button"
             className={`chip ${activeTab === 'jobs' ? 'active' : ''}`}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             onClick={() => setActiveTab('jobs')}
           >
-            📋 Job Cards Report
+            <ClipboardList size={14} />
+            <span>Job Cards Report</span>
           </button>
           <button
             type="button"
             className={`chip ${activeTab === 'sales' ? 'active' : ''}`}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             onClick={() => setActiveTab('sales')}
           >
-            💳 Sales &amp; Revenue
+            <Receipt size={14} />
+            <span>Sales &amp; Revenue</span>
           </button>
           <button
             type="button"
             className={`chip ${activeTab === 'inventory' ? 'active' : ''}`}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             onClick={() => setActiveTab('inventory')}
           >
-            📦 Inventory Valuation
+            <Package size={14} />
+            <span>Inventory Valuation</span>
           </button>
           <button
             type="button"
             className={`chip ${activeTab === 'mechanics' ? 'active' : ''}`}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             onClick={() => setActiveTab('mechanics')}
           >
-            🔧 Mechanic Performance
+            <Wrench size={14} />
+            <span>Mechanic Performance</span>
           </button>
         </div>
 
@@ -871,6 +890,58 @@ export const Reports = () => {
                       ))}
                     </tbody>
                   </table>
+                {/* Operating Expenses on Date */}
+                <div className="card">
+                  <div className="card-header">
+                    <h3 className="card-title">Operating Expenses Register</h3>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                      onClick={() => setIsExpenseModalOpen(true)}
+                    >
+                      <Plus size={13} />
+                      <span>Record Expense</span>
+                    </button>
+                  </div>
+                  {dailyData.dailyExpenses?.length === 0 ? (
+                    <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '13px', padding: '10px 0' }}>
+                      No operating expenses recorded for this date.
+                    </p>
+                  ) : (
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Category</th>
+                          <th>Description</th>
+                          <th>Amount</th>
+                          <th style={{ width: '40px' }}></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {dailyData.dailyExpenses.map((exp) => (
+                          <tr key={exp.id}>
+                            <td style={{ fontWeight: 600, fontSize: '12px' }}>{exp.category}</td>
+                            <td style={{ color: 'var(--text-muted)' }}>{exp.description}</td>
+                            <td style={{ fontWeight: 700, color: 'var(--danger)' }}>
+                              Rs. {exp.amount.toLocaleString()}
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm"
+                                style={{ padding: '2px 6px', fontSize: '10px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                                title="Delete expense"
+                                onClick={() => handleDeleteExpense(exp.id)}
+                              >
+                                <X size={12} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
                 </div>
               </div>
             )}

@@ -1,10 +1,19 @@
 import React, { useEffect, useState } from 'react'
+import { Search, Plus, ArrowRight, X } from 'lucide-react'
 import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
 import { JobCardDetail } from './JobCardDetail'
 
-export const JobCards = ({ initialSelectedJobId = null, prefillData = null, onNavigateToInvoice }) => {
-  const [selectedJobId, setSelectedJobId] = useState(initialSelectedJobId)
+export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, prefillData = null, onNavigateToInvoice, currentUser = null }) => {
+  const [internalSelectedJobId, setInternalSelectedJobId] = useState(initialSelectedJobId)
+  const selectedJobId = onSelectJobId ? initialSelectedJobId : internalSelectedJobId
+  const setSelectedJobId = (id) => {
+    if (onSelectJobId) {
+      onSelectJobId(id)
+    } else {
+      setInternalSelectedJobId(id)
+    }
+  }
   const [jobCards, setJobCards] = useState([])
   const [mechanics, setMechanics] = useState([])
   const [loading, setLoading] = useState(true)
@@ -31,13 +40,8 @@ export const JobCards = ({ initialSelectedJobId = null, prefillData = null, onNa
   const loadData = async () => {
     try {
       setLoading(true)
-      const filters = { search }
-      if (activeFilter !== 'all') {
-        filters.status = activeFilter
-      }
-
       const [jobsList, allMechs] = await Promise.all([
-        window.omega.jobs.list(filters),
+        window.omega.jobs.list({ search }),
         window.omega.mechanics.list()
       ])
       setJobCards(jobsList)
@@ -53,7 +57,7 @@ export const JobCards = ({ initialSelectedJobId = null, prefillData = null, onNa
     if (!selectedJobId) {
       loadData()
     }
-  }, [activeFilter, search, selectedJobId])
+  }, [search, selectedJobId])
 
   useEffect(() => {
     if (prefillData) {
@@ -67,14 +71,15 @@ export const JobCards = ({ initialSelectedJobId = null, prefillData = null, onNa
       const custList = await window.omega.customers.list()
       setCustomers(custList)
 
+      const effectiveCustomerId = prefill.customerId || (custList[0]?.id || '')
       let vehList = []
-      if (prefill.customerId) {
-        vehList = await window.omega.vehicles.list({ customerId: prefill.customerId })
-        setCustomerVehicles(vehList)
+      if (effectiveCustomerId) {
+        vehList = await window.omega.vehicles.list({ customerId: effectiveCustomerId })
       }
+      setCustomerVehicles(vehList)
 
       setJobForm({
-        customerId: prefill.customerId || (custList[0]?.id || ''),
+        customerId: effectiveCustomerId,
         vehicleId: prefill.vehicleId || (vehList[0]?.id || ''),
         appointmentId: prefill.appointmentId || null,
         complaint: prefill.complaint || '',
@@ -101,6 +106,18 @@ export const JobCards = ({ initialSelectedJobId = null, prefillData = null, onNa
         setJobForm({
           customerId: firstCust.id,
           vehicleId: vehList[0]?.id || '',
+          appointmentId: null,
+          complaint: '',
+          serviceDetails: '',
+          odometer: '',
+          mechanicId: '',
+          tasks: [{ description: '', serviceCharge: '' }]
+        })
+      } else {
+        setCustomerVehicles([])
+        setJobForm({
+          customerId: '',
+          vehicleId: '',
           appointmentId: null,
           complaint: '',
           serviceDetails: '',
@@ -176,12 +193,15 @@ export const JobCards = ({ initialSelectedJobId = null, prefillData = null, onNa
     }
   }
 
-  // Count stats
+  // Count stats across all matching jobs (independent of active status chip)
   const allCount = jobCards.length
   const pendingCount = jobCards.filter((j) => j.status === 'pending').length
   const inProgressCount = jobCards.filter((j) => j.status === 'in_progress').length
   const completedCount = jobCards.filter((j) => j.status === 'completed').length
   const cancelledCount = jobCards.filter((j) => j.status === 'cancelled').length
+  const filteredJobCards = activeFilter === 'all'
+    ? jobCards
+    : jobCards.filter((j) => j.status === activeFilter)
 
   // If a specific job detail is opened
   if (selectedJobId) {
@@ -190,6 +210,7 @@ export const JobCards = ({ initialSelectedJobId = null, prefillData = null, onNa
         jobId={selectedJobId}
         onBack={() => setSelectedJobId(null)}
         onNavigateToInvoice={onNavigateToInvoice}
+        currentUser={currentUser}
       />
     )
   }
@@ -199,7 +220,9 @@ export const JobCards = ({ initialSelectedJobId = null, prefillData = null, onNa
       {/* Top Toolbar */}
       <div className="toolbar">
         <div className="search-input-wrap">
-          <span className="search-icon">🔍</span>
+          <span className="search-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
+            <Search size={14} />
+          </span>
           <input
             type="text"
             className="search-input"
@@ -208,8 +231,14 @@ export const JobCards = ({ initialSelectedJobId = null, prefillData = null, onNa
             placeholder="Search by Job ID, customer, vehicle no..."
           />
         </div>
-        <button type="button" className="btn btn-primary" onClick={openNewJobModal}>
-          + New Job Card
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={openNewJobModal}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+        >
+          <Plus size={15} />
+          <span>New Job Card</span>
         </button>
       </div>
 
@@ -260,7 +289,7 @@ export const JobCards = ({ initialSelectedJobId = null, prefillData = null, onNa
           <div style={{ padding: '36px', textAlign: 'center', color: 'var(--text-muted)' }}>
             Loading job cards...
           </div>
-        ) : jobCards.length === 0 ? (
+        ) : filteredJobCards.length === 0 ? (
           <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
             No job cards found for this filter. Click "+ New Job Card" to open one.
           </div>
@@ -279,7 +308,7 @@ export const JobCards = ({ initialSelectedJobId = null, prefillData = null, onNa
               </tr>
             </thead>
             <tbody>
-              {jobCards.map((j) => (
+              {filteredJobCards.map((j) => (
                 <tr key={j.id}>
                   <td style={{ fontWeight: 800 }}>{j.jobNo}</td>
                   <td>
@@ -308,9 +337,11 @@ export const JobCards = ({ initialSelectedJobId = null, prefillData = null, onNa
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                       onClick={() => setSelectedJobId(j.id)}
                     >
-                      View Details →
+                      <span>View Details</span>
+                      <ArrowRight size={13} />
                     </button>
                   </td>
                 </tr>
@@ -379,7 +410,12 @@ export const JobCards = ({ initialSelectedJobId = null, prefillData = null, onNa
                 onClick={handleCreateJobCard}
                 disabled={isSubmitting}
               >
-                {isSubmitting ? 'Opening Job...' : 'Open Job Card →'}
+                {isSubmitting ? 'Opening Job...' : (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <span>Open Job Card</span>
+                    <ArrowRight size={14} />
+                  </span>
+                )}
               </button>
             </>
           }
@@ -479,9 +515,11 @@ export const JobCards = ({ initialSelectedJobId = null, prefillData = null, onNa
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                   onClick={handleAddTaskRow}
                 >
-                  + Add Row
+                  <Plus size={13} />
+                  <span>Add Row</span>
                 </button>
               </div>
 
@@ -509,10 +547,11 @@ export const JobCards = ({ initialSelectedJobId = null, prefillData = null, onNa
                     <button
                       type="button"
                       className="btn btn-danger btn-sm"
-                      style={{ padding: '0 8px' }}
+                      style={{ padding: '0 8px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                       onClick={() => handleRemoveTaskRow(idx)}
+                      title="Remove task"
                     >
-                      ✕
+                      <X size={13} />
                     </button>
                   )}
                 </div>

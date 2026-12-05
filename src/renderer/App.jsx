@@ -25,6 +25,7 @@ export default function App() {
   const [selectedJobId, setSelectedJobId] = useState(null)
   const [selectedInvoiceId, setSelectedInvoiceId] = useState(null)
   const [inventoryPrefillReceive, setInventoryPrefillReceive] = useState(null)
+  const [appointmentModalTrigger, setAppointmentModalTrigger] = useState(0)
 
   const checkInitialStatus = async () => {
     try {
@@ -103,6 +104,7 @@ export default function App() {
     } else if (actionType === 'new_appointment') {
       if (!canAccessModule(userRole, 'appointments')) return
       setActiveTab('appointments')
+      setAppointmentModalTrigger((c) => c + 1)
     }
   }
 
@@ -180,6 +182,7 @@ export default function App() {
           setActiveTab(tab)
           setSelectedJobId(null)
           setSelectedInvoiceId(null)
+          setJobCardPrefill(null)
         }}
         currentUser={currentUser}
         onLogout={handleLogout}
@@ -191,6 +194,7 @@ export default function App() {
           subtitle={getScreenSubtitle()}
           onQuickAction={handleQuickAction}
           currentUser={currentUser}
+          activeTab={activeTab}
         />
 
         {!canAccessModule(userRole, activeTab) ? (
@@ -209,6 +213,7 @@ export default function App() {
                 onOpenNewAppointment={() => {
                   if (canAccessModule(userRole, 'appointments')) {
                     setActiveTab('appointments')
+                    setAppointmentModalTrigger((c) => c + 1)
                   }
                 }}
                 currentUser={currentUser}
@@ -218,7 +223,9 @@ export default function App() {
             {activeTab === 'jobcards' && (
               <JobCards
                 initialSelectedJobId={selectedJobId}
+                onSelectJobId={setSelectedJobId}
                 prefillData={jobCardPrefill}
+                currentUser={currentUser}
                 onNavigateToInvoice={(invId) => {
                   if (canAccessModule(userRole, 'invoices')) {
                     setSelectedInvoiceId(invId)
@@ -231,6 +238,8 @@ export default function App() {
             {activeTab === 'appointments' && (
               <Appointments
                 onOpenJobCardWithDetails={handleOpenJobWithPrefill}
+                currentUser={currentUser}
+                openModalTrigger={appointmentModalTrigger}
               />
             )}
 
@@ -265,6 +274,7 @@ export default function App() {
             {activeTab === 'invoices' && (
               <Invoices
                 initialSelectedInvoiceId={selectedInvoiceId}
+                onSelectInvoiceId={setSelectedInvoiceId}
               />
             )}
 

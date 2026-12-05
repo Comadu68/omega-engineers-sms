@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { ArrowLeft, CreditCard, Printer, AlertTriangle, Scissors } from 'lucide-react'
 import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
 
@@ -102,8 +103,9 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
       {/* Top action toolbar (hidden on print) */}
       <div className="toolbar no-print" style={{ marginBottom: '16px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onBack}>
-            ← Back to Invoices
+          <button type="button" className="btn btn-secondary btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }} onClick={onBack}>
+            <ArrowLeft size={13} />
+            <span>Back to Invoices</span>
           </button>
           <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>
             Invoice &amp; Receipt Print Center
@@ -116,13 +118,16 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
             <button
               type="button"
               className="btn btn-success"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
               onClick={() => setIsPaymentModalOpen(true)}
             >
-              💳 Record Payment (Balance: {currency} {invoice.balance.toLocaleString()})
+              <CreditCard size={15} />
+              <span>Record Payment (Balance: Rs. {invoice.balance.toLocaleString()})</span>
             </button>
           )}
-          <button type="button" className="btn btn-primary" onClick={handlePrint}>
-            🖶 Print {printMode === 'pos' ? '80mm POS Receipt' : printMode === 'sticker' ? 'Service Sticker' : 'A4 Bill + Sticker'}
+          <button type="button" className="btn btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }} onClick={handlePrint}>
+            <Printer size={15} />
+            <span>Print Bill + Sticker</span>
           </button>
         </div>
       </div>
@@ -408,6 +413,39 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
                   </span>
                   <strong>{item.lineTotal.toLocaleString()}</strong>
                 </div>
+                </td>
+                <td style={{ textAlign: 'center', fontWeight: 600 }}>{item.qty}</td>
+                <td style={{ textAlign: 'right', color: '#6B778C' }}>
+                  {item.unitPrice.toLocaleString()}
+                </td>
+                <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                  {item.lineTotal.toLocaleString()}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {/* Financial Totals & Payments Summary */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
+          {/* Payment Receipts History */}
+          <div style={{ flex: 1, maxWidth: '340px' }}>
+            <div style={{ fontSize: '12px', fontWeight: 700, color: '#152033', marginBottom: '6px' }}>
+              Payment Receipts ({invoice.payments?.length || 0})
+            </div>
+            {invoice.payments?.length === 0 ? (
+              <div style={{ fontSize: '12px', color: '#E35757', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <AlertTriangle size={13} color="#E35757" />
+                <span>Payment Pending (Unpaid)</span>
+              </div>
+            ) : (
+              <div style={{ fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                {invoice.payments.map((p) => (
+                  <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px dotted #E4E9F2' }}>
+                    <span>{p.paymentDate ? p.paymentDate.slice(0, 10) : ''} • {p.paymentMethod}</span>
+                    <strong>Rs. {p.amount.toLocaleString()}</strong>
+                  </div>
+                ))}
               </div>
             ))}
           </div>
@@ -458,6 +496,11 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
               </div>
             </>
           )}
+        {/* Perforated Cut Line */}
+        <div className="perforated-cut-line" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+          <Scissors size={13} />
+          <span>CUT ALONG LINE — DETACH SERVICE STICKER BELOW</span>
+        </div>
 
           <div className="pos-divider" />
 

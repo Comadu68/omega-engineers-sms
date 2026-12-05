@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { Search, AlertTriangle, Plus, ArrowRight, Pencil } from 'lucide-react'
 import { Modal } from '../components/Modal'
 import { Badge } from '../components/Badge'
 
@@ -449,13 +450,25 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
         </div>
       </div>
 
-      {/* View Switcher Tabs (SCRUM-24, SCRUM-25, SCRUM-28) */}
-      <div className="toolbar" style={{ marginBottom: '14px', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'nowrap', gap: '10px' }}>
-        <div className="filter-chips" style={{ flexWrap: 'nowrap' }}>
-          <button
-            type="button"
-            className={`chip ${activeView === 'catalog' ? 'active' : ''}`}
-            onClick={() => setActiveView('catalog')}
+      {/* Toolbar & Action buttons */}
+      <div className="toolbar">
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flex: 1, flexWrap: 'wrap' }}>
+          <div className="search-input-wrap">
+            <span className="search-icon"><Search size={14} /></span>
+            <input
+              type="text"
+              className="search-input"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by part name or SKU..."
+            />
+          </div>
+
+          <select
+            className="form-select"
+            style={{ width: 'auto', minWidth: '170px' }}
+            value={selectedCategory}
+            onChange={(e) => setSelectedCategory(e.target.value)}
           >
             📦 All Stock Items ({summary.totalItems})
           </button>
@@ -468,17 +481,20 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
           </button>
           <button
             type="button"
-            className={`chip ${activeView === 'purchases' ? 'active' : ''}`}
-            onClick={() => setActiveView('purchases')}
+            className={`chip ${lowStockOnly ? 'active' : ''}`}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+            onClick={() => setLowStockOnly(!lowStockOnly)}
           >
-            🧾 Purchase Invoices / GRN ({purchaseBatches.length})
+            <AlertTriangle size={14} />
+            <span>Low Stock Only</span>
           </button>
         </div>
 
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'nowrap', flexShrink: 0 }}>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="btn btn-secondary"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
             onClick={() => {
               if (items.length > 0) {
                 openReceiveBatchFor(items[0])
@@ -487,11 +503,13 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
               }
             }}
           >
-            📥 Receive Stock (GRN)
+            <Plus size={14} />
+            <span>Receive Stock Batch</span>
           </button>
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className="btn btn-primary"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
             onClick={() => {
               setFormError('')
               setItemForm({
@@ -508,7 +526,8 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
               setIsAddItemOpen(true)
             }}
           >
-            + Add New Item
+            <Plus size={15} />
+            <span>Add New Item</span>
           </button>
         </div>
       </div>
@@ -880,6 +899,81 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
                   <th>Received / Left</th>
                   <th>Unit Cost</th>
                   <th style={{ textAlign: 'right' }}>Total Cost</th>
+        ) : (
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>SKU / Code</th>
+                <th>Item Name</th>
+                <th>Category</th>
+                <th>Total In Stock</th>
+                <th>Reorder Level</th>
+                <th>FIFO Avg Cost</th>
+                <th>Selling Price</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.id} style={{ background: item.isLowStock ? '#FFFDF8' : 'transparent' }}>
+                  <td style={{ fontWeight: 700, color: 'var(--text-muted)' }}>{item.sku}</td>
+                  <td>
+                    <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{item.name}</div>
+                    {item.defaultSupplierName && (
+                      <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                        Supplier: {item.defaultSupplierName}
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    <span style={{ fontSize: '11px', background: 'var(--bg-main)', padding: '3px 8px', borderRadius: '4px', border: '1px solid var(--border-color)' }}>
+                      {item.category}
+                    </span>
+                  </td>
+                  <td>
+                    <span style={{ fontWeight: 800, fontSize: '14px', color: item.isLowStock ? 'var(--danger)' : 'var(--text-main)' }}>
+                      {item.totalStock}
+                    </span>
+                    <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginLeft: '4px' }}>
+                      ({item.activeBatchesCount} {item.activeBatchesCount === 1 ? 'batch' : 'batches'})
+                    </span>
+                  </td>
+                  <td style={{ color: 'var(--text-muted)' }}>{item.minimumStockLevel} units</td>
+                  <td style={{ color: 'var(--text-muted)' }}>
+                    Rs. {Math.round(item.weightedUnitCost).toLocaleString()}
+                  </td>
+                  <td style={{ fontWeight: 700 }}>
+                    Rs. {item.currentSellingPrice ? item.currentSellingPrice.toLocaleString() : '0.00'}
+                  </td>
+                  <td>
+                    <Badge
+                      status={item.isLowStock ? 'low_stock' : 'in_stock'}
+                      text={item.isLowStock ? 'Low Stock' : 'In Stock'}
+                    />
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        onClick={() => openItemDetail(item.id)}
+                      >
+                        <span>Batches ({item.activeBatchesCount})</span>
+                        <ArrowRight size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        onClick={() => openReceiveBatchFor(item)}
+                      >
+                        <Plus size={13} />
+                        <span>Receive</span>
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               </thead>
               <tbody>
@@ -930,6 +1024,7 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
               <button
                 type="button"
                 className="btn btn-secondary"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                 onClick={() => {
                   setEditingItem(selectedItemDetail)
                   setItemForm({
@@ -943,14 +1038,17 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
                   })
                 }}
               >
-                ✏️ Edit Item Master
+                <Pencil size={13} />
+                <span>Edit Item Master</span>
               </button>
               <button
                 type="button"
                 className="btn btn-primary"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                 onClick={() => openReceiveBatchFor(selectedItemDetail)}
               >
-                + Receive New Batch for this Item
+                <Plus size={14} />
+                <span>Receive New Batch for this Item</span>
               </button>
             </div>
           }
