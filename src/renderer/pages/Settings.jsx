@@ -648,6 +648,7 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
               )}
             </div>
           </div>
+          </div>
         </div>
         </div>
       )}
