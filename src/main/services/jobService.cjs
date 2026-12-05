@@ -155,6 +155,13 @@ const create = ({
 
   return dbHelper.runTransaction(() => {
     const jobNo = generateJobNo()
+    const parsedOdometer = odometer !== null && odometer !== undefined && String(odometer).trim() !== ''
+      ? parseInt(odometer, 10)
+      : null
+    const validOdometer = parsedOdometer !== null && Number.isFinite(parsedOdometer) && parsedOdometer >= 0
+      ? parsedOdometer
+      : null
+
     const res = dbHelper.runSql(
       `INSERT INTO job_cards (job_no, appointment_id, customer_id, vehicle_id, complaint, service_details, odometer, created_by)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -165,11 +172,20 @@ const create = ({
         vehicleId,
         complaint.trim(),
         serviceDetails.trim(),
-        odometer ? parseInt(odometer, 10) : null,
+        validOdometer,
         userId
       ]
     )
     const jobId = res.lastInsertRowid
+
+    if (validOdometer !== null && validOdometer > 0) {
+      dbHelper.runSql(
+        `UPDATE vehicles
+         SET mileage = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ? AND COALESCE(mileage, 0) < ?`,
+        [validOdometer, vehicleId, validOdometer]
+      )
+    }
 
     // If mechanic assigned
     if (mechanicId) {

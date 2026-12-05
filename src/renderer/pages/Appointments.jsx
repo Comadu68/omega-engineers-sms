@@ -36,7 +36,7 @@ const SERVICE_TYPES = [
   'General Inspection / Other'
 ]
 
-export const Appointments = ({ onOpenJobCardWithDetails, currentUser = null }) => {
+export const Appointments = ({ onOpenJobCardWithDetails, currentUser = null, openModalTrigger = 0 }) => {
   const todayDate = new Date()
   const [currentYear, setCurrentYear] = useState(todayDate.getFullYear())
   const [currentMonth, setCurrentMonth] = useState(todayDate.getMonth() + 1)
@@ -122,6 +122,12 @@ export const Appointments = ({ onOpenJobCardWithDetails, currentUser = null }) =
   useEffect(() => {
     loadAppointments()
   }, [selectedDate, activeFilter, search])
+
+  useEffect(() => {
+    if (openModalTrigger > 0 && !isMechanic) {
+      openNewAppointmentModal()
+    }
+  }, [openModalTrigger, isMechanic])
 
   const handlePrevMonth = () => {
     if (currentMonth === 1) {
