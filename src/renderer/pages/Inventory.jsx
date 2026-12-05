@@ -449,7 +449,11 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
         </div>
       </div>
 
+<<<<<<< Updated upstream
       {/* View Switcher Tabs (SCRUM-24, SCRUM-25, SCRUM-28) */}
+=======
+      {/* View Switcher Tabs (SCRUM-24, SCRUM-25, SCRUM-28, SCRUM-29) */}
+>>>>>>> Stashed changes
       <div className="toolbar" style={{ marginBottom: '14px', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'nowrap', gap: '10px' }}>
         <div className="filter-chips" style={{ flexWrap: 'nowrap' }}>
           <button
@@ -471,11 +475,33 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
             className={`chip ${activeView === 'purchases' ? 'active' : ''}`}
             onClick={() => setActiveView('purchases')}
           >
+<<<<<<< Updated upstream
             🧾 Purchase Invoices / GRN ({purchaseBatches.length})
+=======
+            🏢 Suppliers &amp; GRN ({suppliers.length})
+>>>>>>> Stashed changes
           </button>
         </div>
 
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'nowrap', flexShrink: 0 }}>
+<<<<<<< Updated upstream
+=======
+          {activeView !== 'suppliers' && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setEditingSupplier(null)
+                setSupplierFormError('')
+                setSupplierForm({ name: '', phone: '', address: '', notes: '' })
+                setSupplierTargetContext(null)
+                setIsAddSupplierOpen(true)
+              }}
+            >
+              + Add Supplier
+            </button>
+          )}
+>>>>>>> Stashed changes
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -842,6 +868,7 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
               </div>
             </div>
 
+<<<<<<< Updated upstream
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
               <input
                 type="text"
@@ -863,12 +890,83 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
                 ))}
               </select>
             </div>
+=======
+            {allSuppliers.length === 0 ? (
+              <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                No suppliers registered yet. Click &quot;+ Register Supplier&quot; to add a vendor.
+              </div>
+            ) : (
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Supplier Name</th>
+                    <th>Contact Phone</th>
+                    <th>Address</th>
+                    <th>Notes</th>
+                    <th>GRN Batches</th>
+                    <th>Total Purchases</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {allSuppliers.map((s) => (
+                    <tr key={s.id} style={{ opacity: s.is_active ? 1 : 0.6 }}>
+                      <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{s.name}</td>
+                      <td style={{ fontWeight: 600, whiteSpace: 'nowrap', fontFamily: 'monospace', fontSize: '12px' }}>{s.phone || '—'}</td>
+                      <td style={{ color: 'var(--text-muted)', fontSize: '12px' }}>{s.address || '—'}</td>
+                      <td style={{ color: 'var(--text-muted)', fontSize: '12px' }}>{s.notes || '—'}</td>
+                      <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{s.batchesCount || 0}</td>
+                      <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                        Rs. {Math.round(s.totalPurchasesValue || 0).toLocaleString()}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <Badge
+                          status={s.is_active ? 'available' : 'off_duty'}
+                          text={s.is_active ? 'Active' : 'Inactive'}
+                        />
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'nowrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => {
+                              setEditingSupplier(s)
+                              setSupplierFormError('')
+                              setSupplierForm({
+                                name: s.name || '',
+                                phone: s.phone || '',
+                                address: s.address || '',
+                                notes: s.notes || ''
+                              })
+                              setIsAddSupplierOpen(true)
+                            }}
+                          >
+                            ✏️ Edit
+                          </button>
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${s.is_active ? 'btn-danger' : 'btn-success'}`}
+                            onClick={() => handleToggleSupplierActive(s)}
+                          >
+                            {s.is_active ? 'Deactivate' : 'Reactivate'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+>>>>>>> Stashed changes
           </div>
 
           {purchaseBatches.length === 0 ? (
             <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)' }}>
               No supplier purchase batches match the selected filters.
             </div>
+<<<<<<< Updated upstream
           ) : (
             <table className="data-table">
               <thead>
@@ -915,6 +1013,55 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
               </tbody>
             </table>
           )}
+=======
+
+            {purchaseBatches.length === 0 ? (
+              <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                No supplier purchase batches match the selected filters.
+              </div>
+            ) : (
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Received Date</th>
+                    <th>Supplier Invoice / GRN No</th>
+                    <th>Batch No</th>
+                    <th>Supplier</th>
+                    <th>Part (SKU)</th>
+                    <th>Qty Received</th>
+                    <th>Remaining</th>
+                    <th>Unit Cost</th>
+                    <th>Total Batch Cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {purchaseBatches.map((b) => (
+                    <tr key={b.id}>
+                      <td style={{ fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{b.receivedAt}</td>
+                      <td style={{ fontWeight: 700, color: 'var(--primary)', whiteSpace: 'nowrap', fontFamily: 'monospace' }}>
+                        {b.supplierDocumentNo || '—'}
+                      </td>
+                      <td style={{ fontWeight: 600, whiteSpace: 'nowrap', fontFamily: 'monospace', fontSize: '12px' }}>{b.batchNo}</td>
+                      <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{b.supplierName}</td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{b.itemName}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontFamily: 'monospace' }}>{b.itemSku}</div>
+                      </td>
+                      <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{b.receivedQty}</td>
+                      <td style={{ color: b.remainingQty > 0 ? 'var(--success-text)' : 'var(--text-muted)', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                        {b.remainingQty}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>Rs. {Number(b.unitCost || 0).toLocaleString()}</td>
+                      <td style={{ fontWeight: 800, whiteSpace: 'nowrap' }}>
+                        Rs. {Math.round(b.totalCost || 0).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+>>>>>>> Stashed changes
         </div>
       )}
 
