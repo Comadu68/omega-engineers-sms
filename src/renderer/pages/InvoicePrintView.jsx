@@ -413,20 +413,13 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
                   </span>
                   <strong>{item.lineTotal.toLocaleString()}</strong>
                 </div>
-                </td>
-                <td style={{ textAlign: 'center', fontWeight: 600 }}>{item.qty}</td>
-                <td style={{ textAlign: 'right', color: '#6B778C' }}>
-                  {item.unitPrice.toLocaleString()}
-                </td>
-                <td style={{ textAlign: 'right', fontWeight: 700 }}>
-                  {item.lineTotal.toLocaleString()}
-                </td>
-              </tr>
+              </div>
             ))}
-          </tbody>
-        </table>
+          </div>
 
-        {/* Financial Totals & Payments Summary */}
+          <div className="pos-divider" />
+
+          {/* Financial Totals & Payments Summary */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
           {/* Payment Receipts History */}
           <div style={{ flex: 1, maxWidth: '340px' }}>
@@ -447,7 +440,7 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
                   </div>
                 ))}
               </div>
-            ))}
+            )}
           </div>
 
           <div className="pos-divider" />
@@ -515,6 +508,7 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
             <div style={{ fontWeight: 700 }}>THANK YOU FOR CHOOSING OMEGA ENGINEERS!</div>
             <div>Drive Safely • Come Again</div>
           </div>
+        </div>
         </div>
       )}
 
