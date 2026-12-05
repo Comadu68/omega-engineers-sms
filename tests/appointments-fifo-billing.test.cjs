@@ -222,9 +222,12 @@ async function runTests() {
   assert.ok(invoice.id > 0)
   assert.strictEqual(invoice.paymentStatus, 'unpaid')
 
-  // Verify job2 was auto-completed by invoice generation!
+  // Verify job2 was auto-completed by invoice generation and vehicle mileage synced!
   const refreshedJob2 = jobService.get(job2.id)
   assert.strictEqual(refreshedJob2.status, 'completed', 'Generating invoice must automatically transition job to completed.')
+  const refreshedVehicle = vehicleService.get(vehicle.id)
+  assert.strictEqual(refreshedVehicle.mileage, 125200, 'Vehicle mileage must sync to higher job odometer reading.')
+  assert.strictEqual(invoice.sticker.mileageText, `${(125200 + 5000).toLocaleString()} km`, 'Sticker mileage must reflect synced odometer.')
 
   // Attempt to cancel job2 when active invoice exists -> MUST BE BLOCKED
   let cancelInvoicedJobBlocked = false

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
+import { canAccessModule } from '../utils/permissions'
 
 export const JobCardDetail = ({ jobId, onBack, onNavigateToInvoice, currentUser = null }) => {
   const [job, setJob] = useState(null)
@@ -32,6 +33,10 @@ export const JobCardDetail = ({ jobId, onBack, onNavigateToInvoice, currentUser 
   const [selectedItemBatches, setSelectedItemBatches] = useState([])
   const [cancellationReason, setCancellationReason] = useState('')
   const [invoiceDiscount, setInvoiceDiscount] = useState('0')
+  const [closePaymentMode, setClosePaymentMode] = useState('unpaid') // 'unpaid', 'full', 'partial'
+  const [closePaymentAmount, setClosePaymentAmount] = useState('')
+  const [closePaymentMethod, setClosePaymentMethod] = useState('Cash')
+  const [closePaymentRef, setClosePaymentRef] = useState('')
 
   const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -50,14 +55,16 @@ export const JobCardDetail = ({ jobId, onBack, onNavigateToInvoice, currentUser 
         window.omega.mechanics.list(),
         window.omega.inventory.list()
       ])
+      const activeItems = items.filter((i) => i.isActive === 1)
       setJob(jobData)
       setMechanics(mechs.filter((m) => m.isActive === 1))
-      setInventoryItems(items.filter((i) => i.isActive === 1))
-      if (items.length > 0) {
+      setInventoryItems(activeItems)
+      if (activeItems.length > 0) {
+        const defaultItem = activeItems.find((i) => (i.totalStock || 0) > 0) || activeItems[0]
         setPartForm((prev) => ({
           ...prev,
-          inventoryItemId: items[0].id,
-          sellingPriceOverride: items[0].currentSellingPrice
+          inventoryItemId: defaultItem.id,
+          sellingPriceOverride: defaultItem.currentSellingPrice
         }))
       }
     } catch (err) {
@@ -92,8 +99,19 @@ export const JobCardDetail = ({ jobId, onBack, onNavigateToInvoice, currentUser 
     }
   }, [isAddPartOpen, partForm.inventoryItemId])
 
+  const openGenerateInvoiceModal = () => {
+    setFormError('')
+    setInvoiceDiscount('0')
+    setClosePaymentMode('unpaid')
+    setClosePaymentAmount('')
+    setClosePaymentMethod('Cash')
+    setClosePaymentRef('')
+    setIsGenerateInvoiceOpen(true)
+  }
+
   const handleStatusChange = async (newStatus) => {
     if (newStatus === 'cancelled') {
+      setFormError('')
       setCancellationReason('')
       setIsCancelModalOpen(true)
       return
@@ -103,8 +121,12 @@ export const JobCardDetail = ({ jobId, onBack, onNavigateToInvoice, currentUser 
       const updated = await window.omega.jobs.updateStatus(job.id, newStatus)
       await loadJob()
       // Feature WW-F1: Auto-prompt invoice creation modal when job transitions to completed
-      if (newStatus === 'completed' && (!updated || !updated.invoiceId)) {
-        setIsGenerateInvoiceOpen(true)
+      if (
+        newStatus === 'completed' &&
+        (!updated || !updated.invoiceId) &&
+        canAccessModule(activeUser?.role, 'invoices')
+      ) {
+        openGenerateInvoiceModal()
       }
     } catch (err) {
       alert(err.message || 'Failed to update status.')
@@ -202,7 +224,12 @@ export const JobCardDetail = ({ jobId, onBack, onNavigateToInvoice, currentUser 
         sellingPriceOverride: partForm.sellingPriceOverride ? parseFloat(partForm.sellingPriceOverride) : null
       })
       setIsAddPartOpen(false)
-      setPartForm({ inventoryItemId: inventoryItems[0]?.id || '', qty: '1', sellingPriceOverride: '' })
+      const defaultItem = inventoryItems.find((i) => (i.totalStock || 0) > 0) || inventoryItems[0]
+      setPartForm({
+        inventoryItemId: defaultItem?.id || '',
+        qty: '1',
+        sellingPriceOverride: defaultItem?.currentSellingPrice ?? ''
+      })
       loadJob()
     } catch (err) {
       setFormError(err.message || 'Failed to consume stock batch for job.')
@@ -223,15 +250,50 @@ export const JobCardDetail = ({ jobId, onBack, onNavigateToInvoice, currentUser 
   }
 
   const handleGenerateInvoice = async () => {
+    setFormError('')
+    const discountVal = parseFloat(invoiceDiscount) || 0
+    if (discountVal < 0 || discountVal > job.totalBill) {
+      setFormError(`Discount must be between Rs. 0 and Rs. ${job.totalBill.toLocaleString()}.`)
+      return
+    }
+
+    const grandTotal = Math.max(0, job.totalBill - discountVal)
+    let payAmount = 0
+    if (closePaymentMode === 'full') {
+      payAmount = grandTotal
+    } else if (closePaymentMode === 'partial') {
+      payAmount = parseFloat(closePaymentAmount)
+      if (isNaN(payAmount) || payAmount <= 0) {
+        setFormError('Please enter a valid positive partial payment amount.')
+        return
+      }
+      if (payAmount > grandTotal) {
+        setFormError(`Payment amount cannot exceed Grand Total (Rs. ${grandTotal.toLocaleString()}).`)
+        return
+      }
+    }
+
     try {
       setIsSubmitting(true)
       const invoice = await window.omega.invoices.generateFromJob(job.id, {
-        discount: parseFloat(invoiceDiscount) || 0
+        discount: discountVal,
+        userId: activeUser?.id || null
       })
+
+      if (payAmount > 0 && invoice?.id) {
+        await window.omega.payments.record({
+          invoiceId: invoice.id,
+          amount: payAmount,
+          paymentMethod: closePaymentMethod,
+          referenceNo: closePaymentRef,
+          userId: activeUser?.id || null
+        })
+      }
+
       setIsGenerateInvoiceOpen(false)
       onNavigateToInvoice(invoice.id)
     } catch (err) {
-      alert(err.message || 'Failed to generate invoice.')
+      setFormError(err.message || 'Failed to generate invoice.')
     } finally {
       setIsSubmitting(false)
     }
@@ -244,6 +306,10 @@ export const JobCardDetail = ({ jobId, onBack, onNavigateToInvoice, currentUser 
       </div>
     )
   }
+
+  const isJobLocked = job.status === 'completed' || job.status === 'cancelled' || Boolean(job.invoiceId)
+  const canGenerateInvoice = canAccessModule(activeUser?.role, 'invoices')
+  const canViewConfidential = !customerView && (activeUser?.role === 'admin_owner' || activeUser?.role === 'inventory_billing')
 
   const progressPercent = job.totalTasksCount > 0
     ? Math.round((job.completedTasksCount / job.totalTasksCount) * 100)
@@ -290,7 +356,7 @@ export const JobCardDetail = ({ jobId, onBack, onNavigateToInvoice, currentUser 
             </select>
           )}
 
-          {job.invoiceId ? (
+          {canGenerateInvoice && job.invoiceId ? (
             <button
               type="button"
               className="btn btn-success"
@@ -300,18 +366,18 @@ export const JobCardDetail = ({ jobId, onBack, onNavigateToInvoice, currentUser 
               <span>View Invoice ({job.invoiceNo})</span>
               <ArrowRight size={14} />
             </button>
-          ) : (
+          ) : canGenerateInvoice ? (
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => setIsGenerateInvoiceOpen(true)}
+              onClick={openGenerateInvoiceModal}
               disabled={job.status === 'cancelled'}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             >
               <span>Generate Bill &amp; Sticker</span>
               <ArrowRight size={14} />
             </button>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -940,6 +1006,11 @@ export const JobCardDetail = ({ jobId, onBack, onNavigateToInvoice, currentUser 
           }
         >
           <div>
+            {formError && (
+              <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
+                {formError}
+              </div>
+            )}
             <p style={{ margin: '0 0 16px 0', fontSize: '13px', color: 'var(--text-muted)' }}>
               This will snapshot all {job.tasks.length} service task items and {job.parts.length} part usage lines into an official customer invoice with an attached windshield reminder sticker.
             </p>
@@ -947,13 +1018,15 @@ export const JobCardDetail = ({ jobId, onBack, onNavigateToInvoice, currentUser 
               <label className="form-label">Discount Amount (Rs.)</label>
               <input
                 type="number"
+                min="0"
+                step="any"
                 className="form-input"
                 value={invoiceDiscount}
                 onChange={(e) => setInvoiceDiscount(e.target.value)}
                 placeholder="Optional discount"
               />
             </div>
-            <div style={{ padding: '14px', background: 'var(--bg-main)', borderRadius: 'var(--radius-md)', fontSize: '13px' }}>
+            <div style={{ padding: '14px', background: 'var(--bg-main)', borderRadius: 'var(--radius-md)', fontSize: '13px', marginBottom: '16px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
                 <span>Subtotal:</span>
                 <strong>Rs. {job.totalBill.toLocaleString()}</strong>
@@ -961,7 +1034,7 @@ export const JobCardDetail = ({ jobId, onBack, onNavigateToInvoice, currentUser 
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
                 <span>Discount:</span>
                 <strong style={{ color: 'var(--danger)' }}>
-                  Rs. {parseFloat(invoiceDiscount) || 0}
+                  Rs. {(parseFloat(invoiceDiscount) || 0).toLocaleString()}
                 </strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '15px', fontWeight: 800, color: 'var(--primary)', paddingTop: '8px', borderTop: '1px solid var(--border-color)' }}>
@@ -970,6 +1043,71 @@ export const JobCardDetail = ({ jobId, onBack, onNavigateToInvoice, currentUser 
                   Rs. {Math.max(0, job.totalBill - (parseFloat(invoiceDiscount) || 0)).toLocaleString()}
                 </span>
               </div>
+            </div>
+
+            {/* One-step payment collection on job close */}
+            <div style={{ padding: '14px', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', background: '#FAFBFD' }}>
+              <div style={{ fontSize: '12px', fontWeight: 700, marginBottom: '8px', color: 'var(--text-main)' }}>
+                Collect Payment Now (Optional)
+              </div>
+              <div className="form-row">
+                <div className="form-group" style={{ marginBottom: closePaymentMode === 'unpaid' ? 0 : '10px' }}>
+                  <label className="form-label">Payment Status</label>
+                  <select
+                    className="form-select"
+                    value={closePaymentMode}
+                    onChange={(e) => setClosePaymentMode(e.target.value)}
+                  >
+                    <option value="unpaid">Leave Unpaid (Pay Later)</option>
+                    <option value="full">Collect Full Payment Now</option>
+                    <option value="partial">Collect Partial Payment</option>
+                  </select>
+                </div>
+
+                {closePaymentMode !== 'unpaid' && (
+                  <div className="form-group" style={{ marginBottom: '10px' }}>
+                    <label className="form-label">Payment Method</label>
+                    <select
+                      className="form-select"
+                      value={closePaymentMethod}
+                      onChange={(e) => setClosePaymentMethod(e.target.value)}
+                    >
+                      <option>Cash</option>
+                      <option>Credit / Debit Card</option>
+                      <option>Bank Transfer</option>
+                      <option>Cheque</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {closePaymentMode !== 'unpaid' && (
+                <div className="form-row">
+                  {closePaymentMode === 'partial' && (
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label className="form-label">Amount Paid (Rs.) <span className="req">*</span></label>
+                      <input
+                        type="number"
+                        step="any"
+                        className="form-input"
+                        value={closePaymentAmount}
+                        onChange={(e) => setClosePaymentAmount(e.target.value)}
+                        placeholder="Enter partial amount"
+                      />
+                    </div>
+                  )}
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label className="form-label">Reference No. (Optional)</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={closePaymentRef}
+                      onChange={(e) => setClosePaymentRef(e.target.value)}
+                      placeholder="Card slip / Transfer ref"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </Modal>

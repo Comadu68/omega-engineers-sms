@@ -11,8 +11,16 @@ import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
 import { InvoicePrintView } from './InvoicePrintView'
 
-export const Invoices = ({ initialSelectedInvoiceId = null }) => {
-  const [selectedInvoiceId, setSelectedInvoiceId] = useState(initialSelectedInvoiceId)
+export const Invoices = ({ initialSelectedInvoiceId = null, onSelectInvoiceId = null }) => {
+  const [internalSelectedInvoiceId, setInternalSelectedInvoiceId] = useState(initialSelectedInvoiceId)
+  const selectedInvoiceId = onSelectInvoiceId ? initialSelectedInvoiceId : internalSelectedInvoiceId
+  const setSelectedInvoiceId = (id) => {
+    if (onSelectInvoiceId) {
+      onSelectInvoiceId(id)
+    } else {
+      setInternalSelectedInvoiceId(id)
+    }
+  }
   const [invoices, setInvoices] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')

@@ -2,7 +2,7 @@ import React from 'react'
 import { Calendar, Plus } from 'lucide-react'
 import { canAccessModule } from '../utils/permissions'
 
-export const Topbar = ({ title, subtitle, onQuickAction, currentUser }) => {
+export const Topbar = ({ title, subtitle, onQuickAction, currentUser, activeTab = '' }) => {
   const today = new Date().toLocaleDateString('en-GB', {
     weekday: 'long',
     day: 'numeric',
@@ -27,7 +27,7 @@ export const Topbar = ({ title, subtitle, onQuickAction, currentUser }) => {
         </div>
         {onQuickAction && (
           <div style={{ display: 'flex', gap: '8px' }}>
-            {canAccessModule(userRole, 'jobcards') && (
+            {canAccessModule(userRole, 'jobcards') && activeTab !== 'jobcards' && (
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
@@ -38,7 +38,7 @@ export const Topbar = ({ title, subtitle, onQuickAction, currentUser }) => {
                 <span>New Job Card</span>
               </button>
             )}
-            {canAccessModule(userRole, 'appointments') && (
+            {canAccessModule(userRole, 'appointments') && activeTab !== 'appointments' && (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
