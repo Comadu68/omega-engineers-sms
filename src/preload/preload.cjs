@@ -85,7 +85,7 @@ contextBridge.exposeInMainWorld('omega', {
     get: (id) => ipcRenderer.invoke('invoices:get', id),
     getByJob: (jobId) => ipcRenderer.invoke('invoices:getByJob', jobId),
     generateFromJob: (jobId, options) => ipcRenderer.invoke('invoices:generateFromJob', { jobId, options }),
-    cancel: (id) => ipcRenderer.invoke('invoices:cancel', id)
+    voidInvoice: (id, reason) => ipcRenderer.invoke('invoices:void', { id, reason })
   },
   payments: {
     record: (payload) => ipcRenderer.invoke('payments:record', payload),
