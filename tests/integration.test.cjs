@@ -258,35 +258,44 @@ async function runTests() {
   console.log('Test 10: Daily Summary Financial Metrics Verification')
   const summary = reportService.dailySummary(expenseDate)
 
-  // Expected values:
+  // Expected values (profit is net of invoice discounts):
   // Service Revenue = 3,500 LKR
   // Parts Revenue = 97,500 LKR
-  // Total Revenue = 101,000 LKR (or 100,000 after discount depending on line aggregation)
+  // Total Revenue (gross) = 101,000 LKR; Invoice Discount = 1,000 LKR -> Net Billed Revenue = 100,000 LKR
   // Parts COGS = 62,500 LKR
-  // Gross Profit = Total Revenue - Parts COGS = 101,000 - 62,500 = 38,500 LKR
+  // Gross Profit (after discounts) = Net Billed Revenue - Parts COGS = 100,000 - 62,500 = 37,500 LKR
   // Operating Expenses = 3,500 LKR
-  // Net Profit = Gross Profit - Operating Expenses = 38,500 - 3,500 = 35,000 LKR
+  // Net Profit = Gross Profit - Operating Expenses = 37,500 - 3,500 = 34,000 LKR
   // Cash Collected = 40,000 + 60,000 = 100,000 LKR
   assert.strictEqual(summary.serviceRevenue, 3500, 'Service revenue should match')
   assert.strictEqual(summary.partsRevenue, 97500, 'Parts revenue should match')
   assert.strictEqual(summary.totalRevenue, 101000, 'Total revenue should match')
+  assert.strictEqual(summary.netBilledRevenue, 100000, 'Net billed revenue should match')
   assert.strictEqual(summary.partsCogs, 62500, 'Parts COGS should match')
-  assert.strictEqual(summary.grossProfit, 38500, 'Gross profit should match')
+  assert.strictEqual(summary.grossProfit, 37500, 'Gross profit (after discounts) should match')
   assert.strictEqual(summary.operatingExpenses, 3500, 'Operating expenses should match')
-  assert.strictEqual(summary.netProfit, 35000, 'Net profit should match')
+  assert.strictEqual(summary.netProfit, 34000, 'Net profit should match')
   assert.strictEqual(summary.cashCollected, 100000, 'Cash collected should match')
   console.log('✓ Daily Financial Summary Calculation Passed')
 
   // 11. Database Backup & Restore Integrity Check
   console.log('Test 11: Database Backup, Restore, and Integrity Check')
   const backupRes = backupService.createBackup()
-  assert.strictEqual(backupRes.success, true)
-  assert.ok(fs.existsSync(backupRes.backupPath), 'Backup file should exist on disk')
+  try {
+    assert.strictEqual(backupRes.success, true)
+    assert.ok(fs.existsSync(backupRes.backupPath), 'Backup file should exist on disk')
 
-  const restoreRes = backupService.restoreBackup(backupRes.backupPath)
-  assert.strictEqual(restoreRes.success, true)
-  assert.strictEqual(restoreRes.integrityOk, true, 'SQLite integrity check must pass')
-  console.log('✓ Backup & Restore Integrity Check Passed')
+    const restoreRes = backupService.restoreBackup(backupRes.backupPath)
+    assert.strictEqual(restoreRes.success, true)
+    assert.strictEqual(restoreRes.integrityOk, true, 'SQLite integrity check must pass')
+    console.log('✓ Backup & Restore Integrity Check Passed')
+  } finally {
+    try {
+      if (backupRes && backupRes.backupPath && fs.existsSync(backupRes.backupPath)) {
+        fs.unlinkSync(backupRes.backupPath)
+      }
+    } catch (_) {}
+  }
 
   console.log('====================================================')
   console.log('ALL INTEGRATION & BUSINESS CALCULATION TESTS PASSED!')

@@ -134,6 +134,7 @@ CREATE TABLE IF NOT EXISTS job_tasks (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY(job_card_id) REFERENCES job_cards(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS idx_job_tasks_job ON job_tasks(job_card_id);
 
 CREATE TABLE IF NOT EXISTS suppliers (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -214,6 +215,7 @@ CREATE TABLE IF NOT EXISTS invoices (
   FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_invoices_date ON invoices(issued_at);
+CREATE INDEX IF NOT EXISTS idx_invoices_job ON invoices(job_card_id);
 
 CREATE TABLE IF NOT EXISTS invoice_items (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -244,6 +246,7 @@ CREATE TABLE IF NOT EXISTS payments (
   FOREIGN KEY(recorded_by) REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_payments_date ON payments(payment_date);
+CREATE INDEX IF NOT EXISTS idx_payments_invoice ON payments(invoice_id);
 
 CREATE TABLE IF NOT EXISTS expenses (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -273,3 +276,4 @@ CREATE TABLE IF NOT EXISTS audit_log (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE SET NULL
 );
+CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at);

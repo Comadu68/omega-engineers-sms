@@ -12,6 +12,7 @@ const dbHelper = require('../src/database/db.cjs')
 dbHelper.initDb(testDbPath)
 
 const inventoryService = require('../src/main/services/inventoryService.cjs')
+const expenseService = require('../src/main/services/expenseService.cjs')
 const jobService = require('../src/main/services/jobService.cjs')
 const authService = require('../src/main/services/authService.cjs')
 const customerService = require('../src/main/services/customerService.cjs')
@@ -763,6 +764,81 @@ async function runInventoryValidationTests() {
     inventoryService.deactivateSupplier(sup1.id, 1)
 
     console.log('✓ Supplier CRUD, GRN Purchase Batches, and Stock Danger List passed')
+
+    // -------------------------------------------------------------------------
+    // TEST 11: Expense Integrity, Coercion & Audit Rows (B-15, S-04d, B-14c)
+    // -------------------------------------------------------------------------
+    console.log('\n[Test 11] Expense positive-amount validation, coercion, and audit rows')
+
+    assert.throws(
+      () => expenseService.create({
+        category: 'Workshop Consumables',
+        description: 'Zero expense should fail',
+        amount: 0,
+        userId: admin.id
+      }),
+      /A positive amount is required/i,
+      'Zero-amount expense must be rejected'
+    )
+
+    assert.throws(
+      () => expenseService.create({
+        category: 'Workshop Consumables',
+        description: 'Negative expense should fail',
+        amount: -100,
+        userId: admin.id
+      }),
+      /A positive amount is required/i,
+      'Negative-amount expense must be rejected'
+    )
+
+    const validExpense = expenseService.create({
+      category: 'Workshop Consumables',
+      description: 'Shop rags and degreaser',
+      amount: 1250,
+      referenceNo: 90210, // numeric referenceNo should be coerced safely
+      userId: admin.id
+    })
+    assert.strictEqual(validExpense.amount, 1250)
+    assert.strictEqual(validExpense.reference_no, '90210')
+    assert.strictEqual(validExpense.recorded_by, admin.id)
+
+    const createExpAudit = dbHelper.queryOne(
+      "SELECT * FROM audit_log WHERE action = 'create_expense' AND entity_id = ?",
+      [String(validExpense.id)]
+    )
+    assert.ok(createExpAudit, 'Creating an expense must write a create_expense audit row')
+    assert.strictEqual(createExpAudit.user_id, admin.id)
+
+    expenseService.remove(validExpense.id, { userId: admin.id })
+    const deleteExpAudit = dbHelper.queryOne(
+      "SELECT * FROM audit_log WHERE action = 'delete_expense' AND entity_id = ?",
+      [String(validExpense.id)]
+    )
+    assert.ok(deleteExpAudit, 'Deleting an expense must write a delete_expense audit row')
+    assert.strictEqual(deleteExpAudit.user_id, admin.id)
+
+    assert.throws(
+      () => expenseService.remove(validExpense.id, { userId: admin.id }),
+      /Expense not found/i,
+      'Deleting a non-existent expense must throw'
+    )
+
+    const auditedBatch = inventoryService.receiveBatch({
+      inventoryItemId: otherItem.id,
+      receivedQty: 2,
+      unitCost: 1900,
+      supplierDocumentNo: 778899,
+      userId: admin.id
+    })
+    const batchAudit = dbHelper.queryOne(
+      "SELECT * FROM audit_log WHERE action = 'receive_stock_batch' AND entity_id = ?",
+      [String(auditedBatch.id)]
+    )
+    assert.ok(batchAudit, 'Receiving a stock batch must write a receive_stock_batch audit row')
+    assert.strictEqual(batchAudit.user_id, admin.id)
+
+    console.log('✓ Expense integrity, string coercion, and audit rows passed')
 
     console.log('\n======================================================================')
     console.log('ALL INVENTORY VALIDATION & FIFO TESTS PASSED WITH 100% SUCCESS!')

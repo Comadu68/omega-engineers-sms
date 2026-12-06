@@ -1,7 +1,27 @@
 const dbHelper = require('../../database/db.cjs')
+const { todayLocal, addDaysLocal } = require('../utils/dates.cjs')
+
+let logAudit
+try {
+  ;({ logAudit } = require('../utils/auditLog.cjs'))
+} catch (_) {
+  logAudit = ({ userId = null, action, entityType = null, entityId = null, details = null }) => {
+    dbHelper.runSql(
+      `INSERT INTO audit_log (user_id, action, entity_type, entity_id, details_json)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        userId || null,
+        action,
+        entityType || null,
+        entityId !== null && entityId !== undefined ? String(entityId) : null,
+        details !== null && details !== undefined ? JSON.stringify(details) : null
+      ]
+    )
+  }
+}
 
 const dailySummary = (selectedDate = null) => {
-  const date = selectedDate || new Date().toISOString().slice(0, 10)
+  const date = selectedDate || todayLocal()
 
   // 1. Service Revenue on date
   const serviceRevRow = dbHelper.queryOne(
@@ -43,8 +63,8 @@ const dailySummary = (selectedDate = null) => {
   )
   const operatingExpenses = expRow ? expRow.totalExpenses : 0
 
-  // 5. Profit calculations
-  const grossProfit = totalRevenue - partsCogs
+  // 5. Profit calculations (net of invoice discounts)
+  const grossProfit = netBilledRevenue - partsCogs
   const netProfit = grossProfit - operatingExpenses
 
   // 6. Cash Collected on date
@@ -57,9 +77,7 @@ const dailySummary = (selectedDate = null) => {
   // 7. Recent 7-day trend chart comparison
   const trendDays = []
   for (let i = 6; i >= 0; i--) {
-    const d = new Date(date)
-    d.setDate(d.getDate() - i)
-    const dayStr = d.toISOString().slice(0, 10)
+    const dayStr = addDaysLocal(date, -i)
 
     const revDay = dbHelper.queryOne(
       `SELECT COALESCE(SUM(total), 0) AS rev
@@ -245,6 +263,7 @@ const inventoryReport = () => {
            COALESCE(SUM(b.remaining_qty * i.current_selling_price), 0) AS potentialSalesValue
     FROM inventory_items i
     LEFT JOIN inventory_batches b ON b.inventory_item_id = i.id
+    WHERE i.is_active = 1
     GROUP BY i.id
     ORDER BY i.name ASC
   `
@@ -302,10 +321,230 @@ const mechanicPerformanceReport = ({ dateFrom = null, dateTo = null } = {}) => {
   return rows
 }
 
+const dashboardKpis = ({ includeMoney = false } = {}) => {
+  const today = todayLocal()
+  const jobs = dbHelper.queryOne(
+    `SELECT COUNT(*) AS total,
+            SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
+            SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) AS inProgress
+     FROM job_cards WHERE date(opened_at) = ?`,
+    [today]
+  )
+  const appointments = dbHelper.queryOne(
+    "SELECT COUNT(*) AS count FROM appointments WHERE appointment_date = ? AND status != 'cancelled'",
+    [today]
+  )
+  const lowStock = dbHelper.queryOne(
+    `SELECT COUNT(*) AS count FROM (
+       SELECT i.id FROM inventory_items i
+       LEFT JOIN inventory_batches b ON b.inventory_item_id = i.id
+       WHERE i.is_active = 1 GROUP BY i.id
+       HAVING COALESCE(SUM(b.remaining_qty), 0) <= i.minimum_stock_level
+     )`
+  )
+  const kpis = {
+    jobs: {
+      total: jobs?.total || 0,
+      pending: jobs?.pending || 0,
+      inProgress: jobs?.inProgress || 0
+    },
+    appointmentsToday: appointments ? appointments.count : 0,
+    lowStockCount: lowStock ? lowStock.count : 0
+  }
+  if (includeMoney) {
+    const day = dailySummary(today)
+    kpis.revenueToday = day.netBilledRevenue
+    const unpaidRow = dbHelper.queryOne(
+      "SELECT COALESCE(SUM(total), 0) AS v FROM invoices WHERE payment_status != 'void' AND payment_status != 'paid'"
+    )
+    kpis.unpaidTotal = unpaidRow ? unpaidRow.v : 0
+  }
+  return kpis
+}
+
+const dailyClose = ({ date = null } = {}) => {
+  const targetDate = date || todayLocal()
+
+  // 1. Invoices issued (non-void)
+  const issuedRow = dbHelper.queryOne(
+    `SELECT COUNT(*) AS count,
+            COALESCE(SUM(total), 0) AS netBilled,
+            COALESCE(SUM(discount), 0) AS discountsGiven
+     FROM invoices
+     WHERE date(issued_at) = ? AND payment_status != 'void'`,
+    [targetDate]
+  )
+
+  // 2. Payments by method on targetDate
+  const paymentRows = dbHelper.queryAll(
+    `SELECT p.payment_method AS method, COALESCE(SUM(p.amount), 0) AS total
+     FROM payments p
+     JOIN invoices inv ON inv.id = p.invoice_id
+     WHERE date(p.payment_date) = ? AND inv.payment_status != 'void'
+     GROUP BY p.payment_method`,
+    [targetDate]
+  )
+  const paymentsByMethod = {
+    cash: 0,
+    card: 0,
+    bankTransfer: 0,
+    cheque: 0,
+    other: 0,
+    total: 0
+  }
+  for (const row of paymentRows) {
+    const m = String(row.method || '').toLowerCase()
+    const amt = Number(row.total || 0)
+    if (m.includes('cash')) {
+      paymentsByMethod.cash += amt
+    } else if (m.includes('card')) {
+      paymentsByMethod.card += amt
+    } else if (m.includes('bank') || m.includes('transfer')) {
+      paymentsByMethod.bankTransfer += amt
+    } else if (m.includes('cheque') || m.includes('check')) {
+      paymentsByMethod.cheque += amt
+    } else {
+      paymentsByMethod.other += amt
+    }
+    paymentsByMethod.total += amt
+  }
+
+  // 3. Expenses on targetDate
+  const expenseRow = dbHelper.queryOne(
+    `SELECT COUNT(*) AS count, COALESCE(SUM(amount), 0) AS total
+     FROM expenses
+     WHERE date(expense_date) = ?`,
+    [targetDate]
+  )
+  const expensesTotal = expenseRow ? Number(expenseRow.total || 0) : 0
+  const expensesCount = expenseRow ? Number(expenseRow.count || 0) : 0
+
+  // 4. Cash expected = cash payments minus expenses
+  const cashExpected = paymentsByMethod.cash - expensesTotal
+
+  // 5. Credit created (invoices issued today with outstanding balance)
+  const creditRow = dbHelper.queryOne(
+    `SELECT COUNT(*) AS count,
+            COALESCE(SUM(balance), 0) AS total
+     FROM (
+       SELECT inv.id,
+              MAX(0, inv.total - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.invoice_id = inv.id), 0)) AS balance
+       FROM invoices inv
+       WHERE date(inv.issued_at) = ? AND inv.payment_status != 'void'
+     )
+     WHERE balance > 0`,
+    [targetDate]
+  )
+
+  // 6. Voids on targetDate
+  const voidRow = dbHelper.queryOne(
+    `SELECT COUNT(*) AS count, COALESCE(SUM(total), 0) AS total
+     FROM invoices
+     WHERE date(issued_at) = ? AND payment_status = 'void'`,
+    [targetDate]
+  )
+
+  // 7. Existing close snapshot in app_settings
+  const closeKey = `day_close_${targetDate}`
+  const existingRow = dbHelper.queryOne('SELECT value FROM app_settings WHERE key = ?', [closeKey])
+  let existingClose = null
+  if (existingRow && existingRow.value) {
+    try {
+      existingClose = JSON.parse(existingRow.value)
+    } catch (_) {
+      existingClose = { raw: existingRow.value }
+    }
+  }
+
+  return {
+    date: targetDate,
+    invoicesIssued: {
+      count: issuedRow ? Number(issuedRow.count || 0) : 0,
+      netBilled: issuedRow ? Number(issuedRow.netBilled || 0) : 0
+    },
+    discountsGiven: issuedRow ? Number(issuedRow.discountsGiven || 0) : 0,
+    paymentsByMethod,
+    expenses: {
+      count: expensesCount,
+      total: expensesTotal
+    },
+    cashExpected,
+    creditCreated: {
+      count: creditRow ? Number(creditRow.count || 0) : 0,
+      total: creditRow ? Number(creditRow.total || 0) : 0
+    },
+    voids: {
+      count: voidRow ? Number(voidRow.count || 0) : 0,
+      total: voidRow ? Number(voidRow.total || 0) : 0
+    },
+    existingClose
+  }
+}
+
+const saveDailyClose = ({ date = null, cashCounted, notes = '', userId = null, force = false } = {}) => {
+  const targetDate = date || todayLocal()
+  const counted = typeof cashCounted === 'boolean' || cashCounted === '' || cashCounted === null || cashCounted === undefined
+    ? NaN
+    : Number(cashCounted)
+  if (!Number.isFinite(counted) || counted < 0) {
+    throw new Error('Cash counted must be a valid non-negative number.')
+  }
+
+  const closeKey = `day_close_${targetDate}`
+
+  return dbHelper.runTransaction(() => {
+    const existing = dbHelper.queryOne('SELECT value FROM app_settings WHERE key = ?', [closeKey])
+    if (existing && !force) {
+      throw new Error(`Day close already recorded for ${targetDate}. Confirm to overwrite.`)
+    }
+
+    const report = dailyClose({ date: targetDate })
+    const variance = Number((counted - report.cashExpected).toFixed(2))
+    const snapshot = {
+      date: targetDate,
+      closedAt: new Date().toISOString(),
+      closedBy: userId || null,
+      cashExpected: report.cashExpected,
+      cashCounted: counted,
+      variance,
+      notes: notes ? String(notes).trim() : '',
+      invoicesIssued: report.invoicesIssued,
+      discountsGiven: report.discountsGiven,
+      paymentsByMethod: report.paymentsByMethod,
+      expenses: report.expenses,
+      creditCreated: report.creditCreated,
+      voids: report.voids
+    }
+
+    dbHelper.runSql(
+      'INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)',
+      [closeKey, JSON.stringify(snapshot)]
+    )
+
+    logAudit({
+      userId: userId || null,
+      action: 'daily_cash_close',
+      entityType: 'day_close',
+      entityId: targetDate,
+      details: {
+        cashExpected: report.cashExpected,
+        cashCounted: counted,
+        variance,
+        overwrotePrevious: Boolean(existing)
+      }
+    })
+
+    return snapshot
+  })
+}
+
 module.exports = {
   dailySummary,
   jobCardsReport,
   salesReport,
   inventoryReport,
-  mechanicPerformanceReport
+  mechanicPerformanceReport,
+  dashboardKpis,
+  dailyClose,
+  saveDailyClose
 }
