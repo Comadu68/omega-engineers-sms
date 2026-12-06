@@ -4,6 +4,7 @@ import {
   Plus,
   ArrowRight,
   Pencil,
+  Trash2,
   AlertTriangle,
   Phone,
   Mail,
@@ -13,15 +14,30 @@ import {
 } from 'lucide-react'
 import { Modal } from '../components/Modal'
 import { Badge } from '../components/Badge'
+import { canPerformAction } from '../utils/actionPermissions'
 
-export const Customers = ({ onNavigateToJob }) => {
+const EMPTY_VEHICLE_FORM = {
+  registrationNo: '',
+  make: '',
+  model: '',
+  year: '',
+  vehicleType: 'Sedan / Car',
+  engineNo: '',
+  chassisNo: '',
+  mileage: '',
+  notes: ''
+}
+
+export const Customers = ({ onNavigateToJob, currentUser = null }) => {
+  const [activeUser, setActiveUser] = useState(currentUser)
   const [customers, setCustomers] = useState([])
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
 
   // Modals state
   const [isAddCustomerOpen, setIsAddCustomerOpen] = useState(false)
-  const [isAddVehicleOpen, setIsAddVehicleOpen] = useState(false)
+  const [isVehicleModalOpen, setIsVehicleModalOpen] = useState(false)
+  const [editingVehicle, setEditingVehicle] = useState(null)
   const [selectedCustomer, setSelectedCustomer] = useState(null)
   const [customerDetail, setCustomerDetail] = useState(null)
   const [editingCustomer, setEditingCustomer] = useState(null)
@@ -36,22 +52,23 @@ export const Customers = ({ onNavigateToJob }) => {
     notes: ''
   })
 
-  const [vehicleForm, setVehicleForm] = useState({
-    registrationNo: '',
-    make: '',
-    model: '',
-    year: '',
-    vehicleType: 'Sedan / Car',
-    engineNo: '',
-    chassisNo: '',
-    mileage: '',
-    notes: ''
-  })
+  const [vehicleForm, setVehicleForm] = useState(EMPTY_VEHICLE_FORM)
 
   const [formError, setFormError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [duplicateDialog, setDuplicateDialog] = useState(null)
+
+  useEffect(() => {
+    if (currentUser) {
+      setActiveUser(currentUser)
+    } else if (!activeUser && window.omega?.auth?.getCurrentUser) {
+      window.omega.auth.getCurrentUser().then(setActiveUser).catch(() => {})
+    }
+  }, [currentUser])
+
+  const canEdit = canPerformAction(activeUser, 'customers.create')
+  const canDeleteVehicle = canPerformAction(activeUser, 'vehicles.delete')
 
   const validateCustomerInputs = (form) => {
     const errors = {}
@@ -218,7 +235,31 @@ export const Customers = ({ onNavigateToJob }) => {
     }
   }
 
-  const handleCreateVehicle = async (e) => {
+  const openAddVehicleModal = () => {
+    setFormError('')
+    setEditingVehicle(null)
+    setVehicleForm(EMPTY_VEHICLE_FORM)
+    setIsVehicleModalOpen(true)
+  }
+
+  const openEditVehicleModal = (v) => {
+    setFormError('')
+    setEditingVehicle(v)
+    setVehicleForm({
+      registrationNo: v.registrationNo || '',
+      make: v.make || '',
+      model: v.model || '',
+      year: v.year ? String(v.year) : '',
+      vehicleType: v.vehicleType || 'Sedan / Car',
+      engineNo: v.engineNo || '',
+      chassisNo: v.chassisNo || '',
+      mileage: v.mileage !== null && v.mileage !== undefined ? String(v.mileage) : '',
+      notes: v.notes || ''
+    })
+    setIsVehicleModalOpen(true)
+  }
+
+  const handleSaveVehicle = async (e) => {
     e.preventDefault()
     setFormError('')
     if (!vehicleForm.registrationNo.trim()) {
@@ -228,28 +269,36 @@ export const Customers = ({ onNavigateToJob }) => {
 
     try {
       setIsSubmitting(true)
-      await window.omega.vehicles.create({
-        ...vehicleForm,
-        customerId: customerDetail.id
-      })
-      setIsAddVehicleOpen(false)
-      setVehicleForm({
-        registrationNo: '',
-        make: '',
-        model: '',
-        year: '',
-        vehicleType: 'Sedan / Car',
-        engineNo: '',
-        chassisNo: '',
-        mileage: '',
-        notes: ''
-      })
+      if (editingVehicle) {
+        await window.omega.vehicles.update(editingVehicle.id, vehicleForm)
+      } else {
+        await window.omega.vehicles.create({
+          ...vehicleForm,
+          customerId: customerDetail.id
+        })
+      }
+      setIsVehicleModalOpen(false)
+      setEditingVehicle(null)
+      setVehicleForm(EMPTY_VEHICLE_FORM)
       loadCustomers()
       openCustomerDetail(customerDetail.id)
     } catch (err) {
-      setFormError(err.message || 'Failed to add vehicle.')
+      setFormError(err.message || (editingVehicle ? 'Failed to update vehicle.' : 'Failed to add vehicle.'))
     } finally {
       setIsSubmitting(false)
+    }
+  }
+
+  const handleDeleteVehicle = async (v) => {
+    if (!window.confirm(`Delete vehicle ${v.registrationNo}? This is only possible if no job cards exist.`)) {
+      return
+    }
+    try {
+      await window.omega.vehicles.remove(v.id)
+      loadCustomers()
+      openCustomerDetail(customerDetail.id)
+    } catch (err) {
+      alert(err.message || 'Cannot delete vehicle.')
     }
   }
 
@@ -267,19 +316,21 @@ export const Customers = ({ onNavigateToJob }) => {
             placeholder="Search by customer name, phone, or vehicle no..."
           />
         </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-          onClick={() => {
-            setFormError('')
-            setCustomerForm({ fullName: '', phone: '', alternatePhone: '', email: '', address: '', notes: '' })
-            setIsAddCustomerOpen(true)
-          }}
-        >
-          <Plus size={15} />
-          <span>Add New Customer</span>
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            onClick={() => {
+              setFormError('')
+              setCustomerForm({ fullName: '', phone: '', alternatePhone: '', email: '', address: '', notes: '' })
+              setIsAddCustomerOpen(true)
+            }}
+          >
+            <Plus size={15} />
+            <span>Add New Customer</span>
+          </button>
+        )}
       </div>
 
       {/* Main Table */}
@@ -290,7 +341,11 @@ export const Customers = ({ onNavigateToJob }) => {
           </div>
         ) : customers.length === 0 ? (
           <div style={{ padding: '36px', textAlign: 'center', color: 'var(--text-muted)' }}>
-            {search ? 'No customers found matching your search.' : 'No customer records yet. Click "+ Add New Customer" to start.'}
+            {search
+              ? 'No customers found matching your search.'
+              : canEdit
+                ? 'No customer records yet. Click "+ Add New Customer" to start.'
+                : 'No customer records found.'}
           </div>
         ) : (
           <table className="data-table">
@@ -362,36 +417,54 @@ export const Customers = ({ onNavigateToJob }) => {
             setSelectedCustomer(null)
           }}
           footer={
-            <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                onClick={() => {
-                  setEditingCustomer(customerDetail)
-                  setCustomerForm({
-                    fullName: customerDetail.fullName,
-                    phone: customerDetail.phone,
-                    alternatePhone: customerDetail.alternatePhone || '',
-                    email: customerDetail.email || '',
-                    address: customerDetail.address || '',
-                    notes: customerDetail.notes || ''
-                  })
-                }}
-              >
-                <Pencil size={13} />
-                <span>Edit Contact Info</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                onClick={() => setIsAddVehicleOpen(true)}
-              >
-                <Plus size={15} />
-                <span>Register New Vehicle</span>
-              </button>
-            </div>
+            canEdit ? (
+              <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  onClick={() => {
+                    setEditingCustomer(customerDetail)
+                    setCustomerForm({
+                      fullName: customerDetail.fullName,
+                      phone: customerDetail.phone,
+                      alternatePhone: customerDetail.alternatePhone || '',
+                      email: customerDetail.email || '',
+                      address: customerDetail.address || '',
+                      notes: customerDetail.notes || ''
+                    })
+                  }}
+                >
+                  <Pencil size={13} />
+                  <span>Edit Contact Info</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  onClick={openAddVehicleModal}
+                >
+                  <Plus size={15} />
+                  <span>Register New Vehicle</span>
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                  View-only access for your role
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setCustomerDetail(null)
+                    setSelectedCustomer(null)
+                  }}
+                >
+                  Close
+                </button>
+              </div>
+            )
           }
         >
           <div>
@@ -443,7 +516,31 @@ export const Customers = ({ onNavigateToJob }) => {
                         <span style={{ fontWeight: 800, fontSize: '14px', color: 'var(--primary)' }}>
                           {v.registrationNo}
                         </span>
-                        <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{v.year || ''}</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{v.year || ''}</span>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              style={{ padding: '2px 6px' }}
+                              title="Edit vehicle"
+                              onClick={() => openEditVehicleModal(v)}
+                            >
+                              <Pencil size={11} />
+                            </button>
+                          )}
+                          {canDeleteVehicle && (
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              style={{ padding: '2px 6px' }}
+                              title="Delete vehicle"
+                              onClick={() => handleDeleteVehicle(v)}
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <div style={{ fontWeight: 600, fontSize: '13px', marginTop: '4px' }}>
                         {v.make} {v.model}
@@ -480,8 +577,19 @@ export const Customers = ({ onNavigateToJob }) => {
                   </thead>
                   <tbody>
                     {customerDetail.jobHistory.map((j) => (
-                      <tr key={j.id}>
-                        <td style={{ fontWeight: 700 }}>{j.jobNo}</td>
+                      <tr
+                        key={j.id}
+                        style={{ cursor: onNavigateToJob ? 'pointer' : 'default' }}
+                        title={onNavigateToJob ? 'Click to open Job Card' : undefined}
+                        onClick={() => {
+                          if (onNavigateToJob) {
+                            setCustomerDetail(null)
+                            setSelectedCustomer(null)
+                            onNavigateToJob(j.id)
+                          }
+                        }}
+                      >
+                        <td style={{ fontWeight: 700, color: onNavigateToJob ? 'var(--primary)' : undefined }}>{j.jobNo}</td>
                         <td>{j.registrationNo} ({j.vehicleModel})</td>
                         <td style={{ maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {j.complaint}
@@ -791,18 +899,24 @@ export const Customers = ({ onNavigateToJob }) => {
         </Modal>
       )}
 
-      {/* Add Vehicle Modal */}
-      {isAddVehicleOpen && customerDetail && (
+      {/* Add / Edit Vehicle Modal */}
+      {isVehicleModalOpen && customerDetail && (
         <Modal
           isOpen={true}
-          title={`Register Vehicle for ${customerDetail.fullName}`}
-          onClose={() => setIsAddVehicleOpen(false)}
+          title={editingVehicle ? `Edit Vehicle: ${editingVehicle.registrationNo}` : `Register Vehicle for ${customerDetail.fullName}`}
+          onClose={() => {
+            setIsVehicleModalOpen(false)
+            setEditingVehicle(null)
+          }}
           footer={
             <>
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => setIsAddVehicleOpen(false)}
+                onClick={() => {
+                  setIsVehicleModalOpen(false)
+                  setEditingVehicle(null)
+                }}
                 disabled={isSubmitting}
               >
                 Cancel
@@ -810,10 +924,10 @@ export const Customers = ({ onNavigateToJob }) => {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={handleCreateVehicle}
+                onClick={handleSaveVehicle}
                 disabled={isSubmitting}
               >
-                {isSubmitting ? 'Registering...' : 'Register Vehicle'}
+                {isSubmitting ? 'Saving...' : (editingVehicle ? 'Update Vehicle' : 'Register Vehicle')}
               </button>
             </>
           }
@@ -823,7 +937,7 @@ export const Customers = ({ onNavigateToJob }) => {
               {formError}
             </div>
           )}
-          <form onSubmit={handleCreateVehicle}>
+          <form onSubmit={handleSaveVehicle}>
             <div className="form-row">
               <div className="form-group">
                 <label className="form-label">Registration No. <span className="req">*</span></label>
