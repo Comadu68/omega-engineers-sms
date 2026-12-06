@@ -63,6 +63,7 @@ const clearSessionForEvent = (event) => {
 
 const clearAllSessions = () => {
   sessionsBySenderId.clear()
+  authService.logout()
 }
 
 const attachDestroyHook = (sender) => {
@@ -143,6 +144,7 @@ const requireAdminSession = (event) => {
 }
 
 const register = (customIpcMain = null) => {
+  const { authorize, R, ALL } = require('./access.cjs')
   const ipcMain = customIpcMain || getElectronIpcMain()
   if (!ipcMain || typeof ipcMain.handle !== 'function') {
     throw new Error('ipcMain.handle is required to register auth IPC handlers.')
@@ -179,29 +181,29 @@ const register = (customIpcMain = null) => {
     try {
       return requireAuthenticatedSession(event)
     } catch (_) {
-      return authService.getCurrentUser()
+      return null
     }
   })
 
   ipcMain.handle('auth:getUsers', async (event) => {
-    const caller = requireAdminSession(event)
+    const caller = authorize(event, [R.ADMIN])
     return authService.getUsers({ callerUserId: caller.id })
   })
 
   ipcMain.handle('auth:createUser', async (event, payload) => {
-    const caller = requireAdminSession(event)
+    const caller = authorize(event, [R.ADMIN])
     return authService.createUser(payload, { callerUserId: caller.id })
   })
 
   ipcMain.handle('auth:updateUser', async (event, payload) => {
-    const caller = requireAdminSession(event)
+    const caller = authorize(event, [R.ADMIN])
     const { id, data, ...rest } = payload || {}
     const updateData = data && typeof data === 'object' ? data : rest
     return authService.updateUser(id, updateData, { callerUserId: caller.id })
   })
 
   ipcMain.handle('auth:changePassword', async (event, payload) => {
-    const caller = requireAuthenticatedSession(event)
+    const caller = authorize(event, ALL)
     const { id, newPassword, currentPassword } = payload || {}
     return authService.changePassword(id, newPassword, {
       callerUserId: caller.id,

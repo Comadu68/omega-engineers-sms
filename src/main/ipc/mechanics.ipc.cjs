@@ -1,24 +1,34 @@
-const { ipcMain } = require('electron')
 const mechanicService = require('../services/mechanicService.cjs')
+const { authorize, R, ALL, FRONT_DESK } = require('./access.cjs')
+const { resolveIpcMain } = require('../utils/ipcAuthorize.cjs')
 
-const register = () => {
-  ipcMain.handle('mechanics:list', async () => {
+const STATUS_ROLES = [R.ADMIN, R.FRONT, R.MECH]
+
+const register = (customIpcMain = null) => {
+  const ipcMain = resolveIpcMain(customIpcMain)
+
+  ipcMain.handle('mechanics:list', async (event) => {
+    authorize(event, ALL)
     return mechanicService.list()
   })
 
-  ipcMain.handle('mechanics:get', async (_, id) => {
+  ipcMain.handle('mechanics:get', async (event, id) => {
+    authorize(event, ALL)
     return mechanicService.get(id)
   })
 
-  ipcMain.handle('mechanics:create', async (_, data) => {
+  ipcMain.handle('mechanics:create', async (event, data) => {
+    authorize(event, FRONT_DESK)
     return mechanicService.create(data)
   })
 
-  ipcMain.handle('mechanics:update', async (_, { id, data }) => {
+  ipcMain.handle('mechanics:update', async (event, { id, data } = {}) => {
+    authorize(event, FRONT_DESK)
     return mechanicService.update(id, data)
   })
 
-  ipcMain.handle('mechanics:updateStatus', async (_, { id, status }) => {
+  ipcMain.handle('mechanics:updateStatus', async (event, { id, status } = {}) => {
+    authorize(event, STATUS_ROLES)
     return mechanicService.updateStatus(id, status)
   })
 }

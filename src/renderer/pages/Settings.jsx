@@ -178,6 +178,10 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
       setFormError('All fields are required.')
       return
     }
+    if (userForm.password.length < 8) {
+      setFormError('Password must be at least 8 characters.')
+      return
+    }
 
     try {
       setIsSubmitting(true)
@@ -225,13 +229,13 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
   const handleChangePassword = async (e) => {
     e.preventDefault()
     setFormError('')
-    const requiresCurrentPassword = !isAdmin && selectedUserForPassword?.id === currentUser?.id
-    if (requiresCurrentPassword && !passwordForm.currentPassword) {
+    const isSelfChange = selectedUserForPassword?.id === currentUser?.id
+    if (isSelfChange && !passwordForm.currentPassword) {
       setFormError('Current password is required to change your password.')
       return
     }
-    if (!passwordForm.newPassword || passwordForm.newPassword.length < 4) {
-      setFormError('Password must be at least 4 characters long.')
+    if (!passwordForm.newPassword || passwordForm.newPassword.length < 8) {
+      setFormError('Password must be at least 8 characters.')
       return
     }
     if (passwordForm.newPassword !== passwordForm.confirmPassword) {
@@ -307,7 +311,7 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
               onClick={() => {
                 setFormError('')
                 setSelectedUserForPassword(currentUser)
-                setPasswordForm({ newPassword: '', confirmPassword: '' })
+                setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
                 setIsPasswordModalOpen(true)
               }}
             >
@@ -866,7 +870,7 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
             </div>
           )}
           <form onSubmit={handleChangePassword}>
-            {!isAdmin && selectedUserForPassword?.id === currentUser?.id && (
+            {selectedUserForPassword?.id === currentUser?.id && (
               <div className="form-group">
                 <label className="form-label">Current Password <span className="req">*</span></label>
                 <input
@@ -889,7 +893,7 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
                 onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
                 placeholder="Enter new password"
                 required
-                autoFocus={isAdmin}
+                autoFocus={selectedUserForPassword?.id !== currentUser?.id}
               />
             </div>
             <div className="form-group">
