@@ -890,6 +890,8 @@ export const Reports = () => {
                       ))}
                     </tbody>
                   </table>
+                </div>
+
                 {/* Operating Expenses on Date */}
                 <div className="card">
                   <div className="card-header">
