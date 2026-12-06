@@ -731,6 +731,73 @@ async function runAcceptanceTests() {
   assert.strictEqual(adminSettingsData.users.length, 6)
   console.log('✓ Test 10 Passed')
 
+  // =========================================================================
+  // 11. Plan 1 (S-02 / S-05 / HP-05): Per-window session isolation, admin self-change, throttling, self-demote guard
+  // =========================================================================
+  console.log('Test 11: Per-window getCurrentUser, admin self-change currentPassword, login throttling, and HP-05')
+
+  // 11a. Session-less window must receive null from auth:getCurrentUser even while adminClient is logged in
+  const freshWindowClient = ipcEnv.createPreloadClient(ipcEnv.createMockWebContents())
+  assert.strictEqual(
+    await freshWindowClient.omega.auth.getCurrentUser(),
+    null,
+    'auth:getCurrentUser must return null for a fresh window without a session'
+  )
+
+  // 11b. Admin self password change must require currentPassword
+  await expectReject(
+    () => adminClient.omega.auth.changePassword(owner.id, 'OwnerNewPass123!'),
+    'current password is required',
+    'Admin self password change without currentPassword must be rejected'
+  )
+  await expectReject(
+    () => adminClient.omega.auth.changePassword(owner.id, 'short'),
+    'current password is required',
+    'Admin self password change without currentPassword must fail before length/update'
+  )
+
+  // 11c. HP-05: Admin cannot demote or deactivate themselves even when another active admin exists
+  const thirdAdmin = await adminClient.omega.auth.createUser({
+    username: 'co_owner_hp05',
+    password: 'CoOwnerHp05Pass!',
+    displayName: 'Third Admin',
+    role: 'admin_owner'
+  })
+  const thirdAdminClient = ipcEnv.createPreloadClient(ipcEnv.createMockWebContents())
+  await thirdAdminClient.omega.auth.login({ username: 'co_owner_hp05', password: 'CoOwnerHp05Pass!' })
+
+  await expectReject(
+    () => thirdAdminClient.omega.auth.updateUser(thirdAdmin.id, { role: 'mechanic' }),
+    'cannot change your own role',
+    'Admin must not demote their own currently authenticated account'
+  )
+  await expectReject(
+    () => thirdAdminClient.omega.auth.updateUser(thirdAdmin.id, { isActive: 0 }),
+    'cannot deactivate your own',
+    'Admin must not deactivate their own currently authenticated account'
+  )
+
+  // 11d. S-05 Login throttling: 5 failed attempts lock the username for 60s and record audit_log
+  const throttleClient = ipcEnv.createPreloadClient(ipcEnv.createMockWebContents())
+  for (let i = 0; i < 5; i++) {
+    await expectReject(
+      () => throttleClient.omega.auth.login({ username: 'co_owner_hp05', password: `WrongPass${i}!` }),
+      'invalid username or password',
+      `Failed attempt #${i + 1} should fail normally`
+    )
+  }
+  await expectReject(
+    () => throttleClient.omega.auth.login({ username: 'co_owner_hp05', password: 'CoOwnerHp05Pass!' }),
+    'too many failed login attempts',
+    '6th attempt inside lock window must be throttled even with the correct password'
+  )
+  const lockAudit = dbHelper.queryOne(
+    "SELECT action, entity_id FROM audit_log WHERE action = 'login_locked' AND entity_id = ?",
+    [String(thirdAdmin.id)]
+  )
+  assert.ok(lockAudit, 'Login lock event must be written to audit_log')
+  console.log('✓ Test 11 Passed')
+
   console.log('======================================================================')
   console.log('ALL SCRUM-10 ADMIN USER MANAGEMENT ACCEPTANCE TESTS PASSED!')
   console.log('======================================================================')

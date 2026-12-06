@@ -99,10 +99,11 @@ async function runTests() {
 
   // 2. SCRUM-17 / Bug WW-04: Appointment past-date & same-vehicle duplicate checks
   console.log('[Test 2] SCRUM-17: Testing Appointment date and duplicate booking validations...')
-  const todayStr = new Date().toISOString().split('T')[0]
-  const tomorrow = new Date()
+  const now = new Date()
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const tomorrow = new Date(now)
   tomorrow.setDate(tomorrow.getDate() + 1)
-  const tomorrowStr = tomorrow.toISOString().split('T')[0]
+  const tomorrowStr = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`
 
   // A) Reject past dates
   let pastRejected = false
@@ -257,7 +258,68 @@ async function runTests() {
     addTaskInvoicedBlocked = err.message.includes('Cannot modify')
   }
   assert.strictEqual(addTaskInvoicedBlocked, true, 'Adding tasks to invoiced job card must be blocked.')
-  console.log('✓ SCRUM-31 billing guards, auto-completion, and invoice immutability passed.\n')
+  console.log('✓ SCRUM-31 billing guards, completion rule, and invoice immutability passed.\n')
+
+  // 6. Plan 1 A5 & B-11a: Job state machine, audit snapshot on cancel, and vehicle/customer consistency
+  console.log('[Test 6] Plan 1 (A5/B-11a): Testing terminal cancelled transitions, non-string reason, audit snapshot, and vehicle-customer check...')
+  // (a) Cancelled -> completed must throw Invalid status transition
+  let resurrectBlocked = false
+  try {
+    jobService.updateStatus(job.id, 'completed')
+  } catch (err) {
+    resurrectBlocked = /Invalid status transition/i.test(err.message)
+  }
+  assert.strictEqual(resurrectBlocked, true, 'Resurrecting a cancelled job card must throw Invalid status transition.')
+
+  // (b) Non-string cancellationReason coerced safely & tasks/parts snapshot written to audit_log
+  const job3 = jobService.create({
+    customerId: customer.id,
+    vehicleId: vehicle.id,
+    complaint: 'Snapshot verification job',
+    userId: admin.id
+  })
+  jobService.addTask(job3.id, { description: 'Engine tune-up', serviceCharge: 3500 })
+  jobService.addPart(job3.id, { inventoryItemId: item.id, qty: 1, userId: admin.id })
+  const cancelledJob3 = jobService.updateStatus(job3.id, 'cancelled', {}, admin.id)
+  assert.strictEqual(cancelledJob3.status, 'cancelled')
+  assert.strictEqual(cancelledJob3.cancellationReason, null)
+
+  const cancelAudit = dbHelper.queryOne(
+    "SELECT user_id, details_json FROM audit_log WHERE action = 'cancel_job' AND entity_id = ?",
+    [String(job3.id)]
+  )
+  assert.ok(cancelAudit, 'Cancelling a job must write a cancel_job audit_log row.')
+  const cancelDetails = JSON.parse(cancelAudit.details_json)
+  assert.strictEqual(cancelDetails.tasks.length, 1, 'Snapshot must preserve cancelled job tasks.')
+  assert.strictEqual(cancelDetails.parts.length, 1, 'Snapshot must preserve consumed job parts before deletion.')
+
+  // (c) Vehicle belonging to a different customer must be rejected in jobService & appointmentService
+  const otherCustomer = customerService.create({
+    fullName: 'Silva Auto',
+    phone: '077 888 9999'
+  })
+  let mismatchJobBlocked = false
+  try {
+    jobService.create({ customerId: otherCustomer.id, vehicleId: vehicle.id, complaint: 'Should fail' })
+  } catch (err) {
+    mismatchJobBlocked = /does not belong/i.test(err.message)
+  }
+  assert.strictEqual(mismatchJobBlocked, true, 'Job creation with mismatched vehicle owner must be rejected.')
+
+  let mismatchApptBlocked = false
+  try {
+    appointmentService.create({
+      customerId: otherCustomer.id,
+      vehicleId: vehicle.id,
+      serviceReason: 'Oil Change',
+      appointmentDate: tomorrowStr,
+      startTime: '02:30 PM'
+    })
+  } catch (err) {
+    mismatchApptBlocked = /does not belong/i.test(err.message)
+  }
+  assert.strictEqual(mismatchApptBlocked, true, 'Appointment creation with mismatched vehicle owner must be rejected.')
+  console.log('✓ Plan 1 (A5/B-11a) state machine, cancel snapshot, and vehicle ownership guards passed.\n')
 
   console.log('======================================================================')
   console.log('ALL WW (PATHUM) ACCEPTANCE TESTS PASSED WITH 100% SUCCESS!')
