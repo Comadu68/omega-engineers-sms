@@ -51,6 +51,7 @@ const initDb = (overridePath = null) => {
   dbInstance = new Database(dbPath)
   dbInstance.pragma('foreign_keys = ON')
   dbInstance.pragma('journal_mode = WAL')
+  dbInstance.pragma('busy_timeout = 5000')
 
   // Register deterministic phone normalization function for duplicate detection & search
   dbInstance.function('normalize_phone', { deterministic: true }, (val) => {
