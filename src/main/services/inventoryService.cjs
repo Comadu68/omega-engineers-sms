@@ -1,5 +1,37 @@
 const dbHelper = require('../../database/db.cjs')
 const { normalizeSriLankanPhone } = require('../utils/phoneUtils.cjs')
+const { todayLocal } = require('../utils/dates.cjs')
+
+let logAudit
+try {
+  ;({ logAudit } = require('../utils/auditLog.cjs'))
+} catch (_) {
+  logAudit = ({ userId = null, action, entityType = null, entityId = null, details = null }) => {
+    dbHelper.runSql(
+      `INSERT INTO audit_log (user_id, action, entity_type, entity_id, details_json)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        userId || null,
+        action,
+        entityType || null,
+        entityId !== null && entityId !== undefined ? String(entityId) : null,
+        details !== null && details !== undefined ? JSON.stringify(details) : null
+      ]
+    )
+  }
+}
+
+let coerce
+try {
+  coerce = require('../utils/coerce.cjs')
+} catch (_) {
+  coerce = {
+    optionalString: (val) => {
+      if (val === null || val === undefined) return ''
+      return String(val).trim()
+    }
+  }
+}
 
 /**
  * Strict parser for numeric inputs.
@@ -92,7 +124,7 @@ const validateSku = (sku, existingItemId = null) => {
 }
 
 const generateBatchNo = (itemId) => {
-  const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+  const dateStr = todayLocal().replace(/-/g, '')
   const randomSuffix = Math.floor(100 + Math.random() * 900)
   return `BATCH-${dateStr}-${itemId}-${randomSuffix}`
 }
@@ -239,11 +271,11 @@ const createItem = ({
         qty: bQty,
         unitCost: bCost,
         supplierId: initialBatch.supplierId || defaultSupplierId || null,
-        supplierDocumentNo: initialBatch.supplierDocumentNo || '',
-        receivedAt: initialBatch.receivedAt || new Date().toISOString().slice(0, 10),
-        batchNo: initialBatch.batchNo || null,
-        expiryDate: initialBatch.expiryDate || null,
-        notes: initialBatch.notes || ''
+        supplierDocumentNo: coerce.optionalString(initialBatch.supplierDocumentNo),
+        receivedAt: coerce.optionalString(initialBatch.receivedAt) || todayLocal(),
+        batchNo: coerce.optionalString(initialBatch.batchNo) || null,
+        expiryDate: coerce.optionalString(initialBatch.expiryDate) || null,
+        notes: coerce.optionalString(initialBatch.notes)
       }
     }
   }
@@ -259,7 +291,7 @@ const createItem = ({
         defaultSupplierId || null,
         cleanMinStock,
         cleanSellingPrice,
-        notes ? notes.trim() : ''
+        coerce.optionalString(notes)
       ]
     )
     const itemId = res.lastInsertRowid
@@ -355,7 +387,7 @@ const updateItem = (id, data) => {
         cleanMinStock !== undefined ? cleanMinStock : null,
         cleanSellingPrice !== undefined ? cleanSellingPrice : null,
         data.notes !== undefined ? 1 : 0,
-        data.notes !== undefined ? (data.notes ? data.notes.trim() : '') : null,
+        data.notes !== undefined ? coerce.optionalString(data.notes) : null,
         cleanIsActive !== undefined ? cleanIsActive : null,
         id
       ]
@@ -374,7 +406,8 @@ const receiveBatch = ({
   receivedQty,
   unitCost = 0,
   expiryDate = null,
-  notes = ''
+  notes = '',
+  userId = null
 } = {}) => {
   if (!inventoryItemId) {
     throw new Error('Inventory item is required.')
@@ -389,18 +422,20 @@ const receiveBatch = ({
     ? validateNonNegativeNumber(unitCost, 'Unit cost')
     : 0
 
-  let batchNumber = batchNo && typeof batchNo === 'string' && batchNo.trim()
-    ? batchNo.trim()
-    : generateBatchNo(inventoryItemId)
+  const cleanBatchNo = coerce.optionalString(batchNo)
+  const batchNumber = cleanBatchNo || generateBatchNo(inventoryItemId)
 
-  if (batchNo && typeof batchNo === 'string' && batchNo.trim()) {
+  if (cleanBatchNo) {
     const dup = dbHelper.queryOne('SELECT id FROM inventory_batches WHERE batch_no = ?', [batchNumber])
     if (dup) {
       throw new Error(`Batch number "${batchNumber}" is already in use.`)
     }
   }
 
-  const dateStr = receivedAt || new Date().toISOString().slice(0, 10)
+  const dateStr = coerce.optionalString(receivedAt) || todayLocal()
+  const cleanDocNo = coerce.optionalString(supplierDocumentNo)
+  const cleanNotes = coerce.optionalString(notes)
+  const cleanExpiry = coerce.optionalString(expiryDate) || null
 
   return dbHelper.runTransaction(() => {
     const result = dbHelper.runSql(
@@ -410,15 +445,28 @@ const receiveBatch = ({
         batchNumber,
         inventoryItemId,
         supplierId || null,
-        supplierDocumentNo ? supplierDocumentNo.trim() : '',
+        cleanDocNo,
         dateStr,
         qty,
         qty,
         cost,
-        expiryDate || null,
-        notes ? notes.trim() : ''
+        cleanExpiry,
+        cleanNotes
       ]
     )
+
+    logAudit({
+      userId: userId || null,
+      action: 'receive_stock_batch',
+      entityType: 'inventory_batch',
+      entityId: result.lastInsertRowid,
+      details: {
+        inventoryItemId,
+        batchNo: batchNumber,
+        receivedQty: qty,
+        unitCost: cost
+      }
+    })
 
     return dbHelper.queryOne(
       `SELECT b.*, s.name AS supplierName
@@ -601,8 +649,8 @@ const createSupplier = ({ name, phone = '', address = '', notes = '' } = {}) => 
     [
       cleanName,
       cleanPhone,
-      typeof address === 'string' ? address.trim() : '',
-      typeof notes === 'string' ? notes.trim() : ''
+      coerce.optionalString(address),
+      coerce.optionalString(notes)
     ]
   )
   return dbHelper.queryOne('SELECT * FROM suppliers WHERE id = ?', [res.lastInsertRowid])

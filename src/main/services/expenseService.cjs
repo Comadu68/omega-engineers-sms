@@ -1,4 +1,36 @@
 const dbHelper = require('../../database/db.cjs')
+const { todayLocal } = require('../utils/dates.cjs')
+
+let logAudit
+try {
+  ;({ logAudit } = require('../utils/auditLog.cjs'))
+} catch (_) {
+  logAudit = ({ userId = null, action, entityType = null, entityId = null, details = null }) => {
+    dbHelper.runSql(
+      `INSERT INTO audit_log (user_id, action, entity_type, entity_id, details_json)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        userId || null,
+        action,
+        entityType || null,
+        entityId !== null && entityId !== undefined ? String(entityId) : null,
+        details !== null && details !== undefined ? JSON.stringify(details) : null
+      ]
+    )
+  }
+}
+
+let coerce
+try {
+  coerce = require('../utils/coerce.cjs')
+} catch (_) {
+  coerce = {
+    optionalString: (val) => {
+      if (val === null || val === undefined) return ''
+      return String(val).trim()
+    }
+  }
+}
 
 const EXPENSE_CATEGORIES = [
   'Wages / Labour',
@@ -53,39 +85,77 @@ const create = ({
   amount,
   referenceNo = '',
   userId = null
-}) => {
-  const expenseAmount = parseFloat(amount)
-  if (!category || !description || isNaN(expenseAmount) || expenseAmount < 0) {
-    throw new Error('Category, description, and a valid non-negative amount are required.')
+} = {}) => {
+  const cleanCategory = coerce.optionalString(category)
+  const cleanDescription = coerce.optionalString(description)
+  if (!cleanCategory || !cleanDescription) {
+    throw new Error('Category and description are required.')
   }
 
-  const dateStr = expenseDate || new Date().toISOString().slice(0, 10)
+  const expenseAmount = typeof amount === 'boolean' || amount === '' || amount === null || amount === undefined
+    ? NaN
+    : Number(amount)
+  if (!Number.isFinite(expenseAmount) || expenseAmount <= 0) {
+    throw new Error('A positive amount is required.')
+  }
 
-  const res = dbHelper.runSql(
-    `INSERT INTO expenses (expense_date, category, description, amount, reference_no, recorded_by)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [
-      dateStr,
-      category.trim(),
-      description.trim(),
-      expenseAmount,
-      referenceNo ? referenceNo.trim() : null,
-      userId
-    ]
-  )
+  const dateStr = coerce.optionalString(expenseDate) || todayLocal()
+  const cleanRef = coerce.optionalString(referenceNo) || null
 
-  return dbHelper.queryOne(
-    `SELECT e.*, u.display_name AS recordedByName
-     FROM expenses e
-     LEFT JOIN users u ON u.id = e.recorded_by
-     WHERE e.id = ?`,
-    [res.lastInsertRowid]
-  )
+  return dbHelper.runTransaction(() => {
+    const res = dbHelper.runSql(
+      `INSERT INTO expenses (expense_date, category, description, amount, reference_no, recorded_by)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        dateStr,
+        cleanCategory,
+        cleanDescription,
+        expenseAmount,
+        cleanRef,
+        userId || null
+      ]
+    )
+
+    logAudit({
+      userId: userId || null,
+      action: 'create_expense',
+      entityType: 'expense',
+      entityId: res.lastInsertRowid,
+      details: { category: cleanCategory, amount: expenseAmount }
+    })
+
+    return dbHelper.queryOne(
+      `SELECT e.*, u.display_name AS recordedByName
+       FROM expenses e
+       LEFT JOIN users u ON u.id = e.recorded_by
+       WHERE e.id = ?`,
+      [res.lastInsertRowid]
+    )
+  })
 }
 
-const remove = (id) => {
-  dbHelper.runSql('DELETE FROM expenses WHERE id = ?', [id])
-  return { success: true }
+const remove = (id, { userId = null } = {}) => {
+  return dbHelper.runTransaction(() => {
+    const existing = dbHelper.queryOne(
+      'SELECT id, category, amount FROM expenses WHERE id = ?',
+      [id]
+    )
+    if (!existing) {
+      throw new Error('Expense not found.')
+    }
+
+    dbHelper.runSql('DELETE FROM expenses WHERE id = ?', [id])
+
+    logAudit({
+      userId: userId || null,
+      action: 'delete_expense',
+      entityType: 'expense',
+      entityId: id,
+      details: { category: existing.category, amount: existing.amount }
+    })
+
+    return { success: true }
+  })
 }
 
 const getCategories = () => EXPENSE_CATEGORIES

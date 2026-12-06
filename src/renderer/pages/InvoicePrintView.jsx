@@ -6,10 +6,11 @@ import { Modal } from '../components/Modal'
 export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
   const [invoice, setInvoice] = useState(null)
   const [stationSettings, setStationSettings] = useState({
-    station_name: 'OMEGA ENGINEERS SERVICE STATION',
-    company_name: 'Solotrade Company',
-    station_address: '123 Galle Road, Colombo',
-    station_phone: '011 234 5678',
+    station_name: '',
+    company_name: '',
+    station_address: '',
+    station_phone: '',
+    station_email: '',
     currency_symbol: 'Rs.'
   })
   const [printMode, setPrintMode] = useState('a4') // 'a4' | 'pos' | 'sticker'
@@ -92,11 +93,19 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
     )
   }
 
-  const stationName = (stationSettings.station_name || 'OMEGA ENGINEERS SERVICE STATION').toUpperCase()
-  const companyName = stationSettings.company_name || 'Solotrade Company'
-  const stationAddress = stationSettings.station_address || '123 Galle Road, Colombo'
-  const stationPhone = stationSettings.station_phone || '011 234 5678'
-  const currency = stationSettings.currency_symbol || 'Rs.'
+  const stationName = (stationSettings.station_name || '').trim().toUpperCase()
+  const companyName = (stationSettings.company_name || '').trim()
+  const stationAddress = (stationSettings.station_address || '').trim()
+  const stationPhone = (stationSettings.station_phone || '').trim()
+  const stationEmail = (stationSettings.station_email || '').trim()
+  const currency = (stationSettings.currency_symbol || 'Rs.').trim() || 'Rs.'
+  const missingStationDetails = !stationName
+
+  const companyAddressLine = [companyName, stationAddress].filter(Boolean).join(' • ')
+  const contactLine = [
+    stationPhone ? `Tel: ${stationPhone}` : '',
+    stationEmail ? `Email: ${stationEmail}` : ''
+  ].filter(Boolean).join(' • ')
 
   return (
     <div className="content-scrollable">
@@ -125,12 +134,42 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
               <span>Record Payment (Balance: Rs. {invoice.balance.toLocaleString()})</span>
             </button>
           )}
-          <button type="button" className="btn btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }} onClick={handlePrint}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            onClick={handlePrint}
+            disabled={missingStationDetails}
+            title={missingStationDetails ? 'Set company details in Settings before printing' : 'Print'}
+          >
             <Printer size={15} />
             <span>Print Bill + Sticker</span>
           </button>
         </div>
       </div>
+
+      {/* UX-27: Block printing if company details are not configured in Settings */}
+      {missingStationDetails && (
+        <div
+          className="no-print"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            background: '#FEF6EC',
+            color: '#B26A0E',
+            border: '1px solid #F59E0B',
+            padding: '10px 14px',
+            borderRadius: 'var(--radius-md)',
+            marginBottom: '16px',
+            fontSize: '13px',
+            fontWeight: 600
+          }}
+        >
+          <AlertTriangle size={16} />
+          <span>Set company details in Settings before printing invoices or receipts.</span>
+        </div>
+      )}
 
       {/* Print Format Mode Switcher (SCRUM-33) */}
       <div className="toolbar no-print" style={{ marginBottom: '24px', background: '#FFFFFF', padding: '10px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
@@ -170,15 +209,21 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
           {/* Bill Header */}
           <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '2px solid #152033', paddingBottom: '16px', marginBottom: '20px' }}>
             <div>
-              <div style={{ fontSize: '18px', fontWeight: 800, color: '#152033', letterSpacing: '0.5px' }}>
-                {stationName}
-              </div>
-              <div style={{ fontSize: '12px', color: '#6B778C', marginTop: '2px' }}>
-                {companyName} • {stationAddress}
-              </div>
-              <div style={{ fontSize: '12px', color: '#6B778C' }}>
-                Tel: {stationPhone} • Email: service@omegaengineers.lk
-              </div>
+              {stationName && (
+                <div style={{ fontSize: '18px', fontWeight: 800, color: '#152033', letterSpacing: '0.5px' }}>
+                  {stationName}
+                </div>
+              )}
+              {companyAddressLine && (
+                <div style={{ fontSize: '12px', color: '#6B778C', marginTop: '2px' }}>
+                  {companyAddressLine}
+                </div>
+              )}
+              {contactLine && (
+                <div style={{ fontSize: '12px', color: '#6B778C' }}>
+                  {contactLine}
+                </div>
+              )}
             </div>
 
             <div style={{ textAlign: 'right' }}>
@@ -320,7 +365,7 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
 
           {/* Attached Windshield Reminder Sticker */}
           <div className="windshield-sticker">
-            <div className="sticker-brand">{stationName}</div>
+            {stationName && <div className="sticker-brand">{stationName}</div>}
             <div className="sticker-headline">{invoice.sticker?.headline || 'NEXT SERVICE DUE'}</div>
             <div className="sticker-row">
               <span style={{ color: '#6B778C' }}>Vehicle:</span>
@@ -347,10 +392,13 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
       {printMode === 'pos' && (
         <div className="pos-receipt-paper print-target">
           <div style={{ textAlign: 'center', marginBottom: '10px' }}>
-            <div style={{ fontSize: '15px', fontWeight: 800, letterSpacing: '0.5px' }}>{stationName}</div>
-            <div style={{ fontSize: '11px' }}>{companyName}</div>
-            <div style={{ fontSize: '11px' }}>{stationAddress}</div>
-            <div style={{ fontSize: '11px' }}>Tel: {stationPhone}</div>
+            {stationName && (
+              <div style={{ fontSize: '15px', fontWeight: 800, letterSpacing: '0.5px' }}>{stationName}</div>
+            )}
+            {companyName && <div style={{ fontSize: '11px' }}>{companyName}</div>}
+            {stationAddress && <div style={{ fontSize: '11px' }}>{stationAddress}</div>}
+            {stationPhone && <div style={{ fontSize: '11px' }}>Tel: {stationPhone}</div>}
+            {stationEmail && <div style={{ fontSize: '11px' }}>Email: {stationEmail}</div>}
           </div>
 
           <div className="pos-divider" />
@@ -413,39 +461,6 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
                   </span>
                   <strong>{item.lineTotal.toLocaleString()}</strong>
                 </div>
-                </td>
-                <td style={{ textAlign: 'center', fontWeight: 600 }}>{item.qty}</td>
-                <td style={{ textAlign: 'right', color: '#6B778C' }}>
-                  {item.unitPrice.toLocaleString()}
-                </td>
-                <td style={{ textAlign: 'right', fontWeight: 700 }}>
-                  {item.lineTotal.toLocaleString()}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {/* Financial Totals & Payments Summary */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
-          {/* Payment Receipts History */}
-          <div style={{ flex: 1, maxWidth: '340px' }}>
-            <div style={{ fontSize: '12px', fontWeight: 700, color: '#152033', marginBottom: '6px' }}>
-              Payment Receipts ({invoice.payments?.length || 0})
-            </div>
-            {invoice.payments?.length === 0 ? (
-              <div style={{ fontSize: '12px', color: '#E35757', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                <AlertTriangle size={13} color="#E35757" />
-                <span>Payment Pending (Unpaid)</span>
-              </div>
-            ) : (
-              <div style={{ fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                {invoice.payments.map((p) => (
-                  <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px dotted #E4E9F2' }}>
-                    <span>{p.paymentDate ? p.paymentDate.slice(0, 10) : ''} • {p.paymentMethod}</span>
-                    <strong>Rs. {p.amount.toLocaleString()}</strong>
-                  </div>
-                ))}
               </div>
             ))}
           </div>
@@ -496,11 +511,6 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
               </div>
             </>
           )}
-        {/* Perforated Cut Line */}
-        <div className="perforated-cut-line" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-          <Scissors size={13} />
-          <span>CUT ALONG LINE — DETACH SERVICE STICKER BELOW</span>
-        </div>
 
           <div className="pos-divider" />
 
@@ -512,7 +522,9 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
           </div>
 
           <div style={{ textAlign: 'center', fontSize: '10px', marginTop: '8px' }}>
-            <div style={{ fontWeight: 700 }}>THANK YOU FOR CHOOSING OMEGA ENGINEERS!</div>
+            <div style={{ fontWeight: 700 }}>
+              {stationName ? `THANK YOU FOR CHOOSING ${stationName}!` : 'THANK YOU FOR YOUR BUSINESS!'}
+            </div>
             <div>Drive Safely • Come Again</div>
           </div>
         </div>
@@ -524,7 +536,7 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
       {printMode === 'sticker' && (
         <div className="print-target" style={{ padding: '24px' }}>
           <div className="windshield-sticker">
-            <div className="sticker-brand">{stationName}</div>
+            {stationName && <div className="sticker-brand">{stationName}</div>}
             <div className="sticker-headline">{invoice.sticker?.headline || 'NEXT SERVICE DUE'}</div>
             <div className="sticker-row">
               <span style={{ color: '#6B778C' }}>Vehicle:</span>

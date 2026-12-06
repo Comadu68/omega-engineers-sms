@@ -102,7 +102,10 @@ contextBridge.exposeInMainWorld('omega', {
     jobCards: (filters) => ipcRenderer.invoke('reports:jobCards', filters),
     sales: (filters) => ipcRenderer.invoke('reports:sales', filters),
     inventory: () => ipcRenderer.invoke('reports:inventory'),
-    mechanicPerformance: (filters) => ipcRenderer.invoke('reports:mechanicPerformance', filters)
+    mechanicPerformance: (filters) => ipcRenderer.invoke('reports:mechanicPerformance', filters),
+    dashboardKpis: () => ipcRenderer.invoke('reports:dashboardKpis'),
+    dailyClose: (payload) => ipcRenderer.invoke('reports:dailyClose', payload),
+    saveDailyClose: (payload) => ipcRenderer.invoke('reports:saveDailyClose', payload)
   },
   backup: {
     create: () => ipcRenderer.invoke('backup:create'),

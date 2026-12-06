@@ -1,7 +1,13 @@
-import React, { useEffect, useState } from 'react'
-import { Search, AlertTriangle, Plus, ArrowRight, Pencil } from 'lucide-react'
+import React, { useEffect, useRef, useState } from 'react'
+import { Search, AlertTriangle, Plus, ArrowRight, Pencil, ScanBarcode } from 'lucide-react'
 import { Modal } from '../components/Modal'
 import { Badge } from '../components/Badge'
+
+const todayLocal = () => {
+  const d = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
 
 const CATEGORIES = [
   'Lubricants & Oils',
@@ -29,6 +35,16 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
   const [search, setSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('all')
   const [lowStockOnly, setLowStockOnly] = useState(false)
+  const scanInputRef = useRef(null)
+  const [scanReceiveMode, setScanReceiveMode] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('receive') === '1'
+    } catch (_) {
+      return false
+    }
+  })
+  const [receiveItemMeta, setReceiveItemMeta] = useState(null)
+  const [qtyInlineError, setQtyInlineError] = useState('')
 
   // Suppliers & Purchase Batches (SCRUM-25 & SCRUM-29)
   const [suppliers, setSuppliers] = useState([])
@@ -62,7 +78,7 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
     batchNo: '',
     supplierId: '',
     supplierDocumentNo: '',
-    receivedAt: new Date().toISOString().slice(0, 10),
+    receivedAt: todayLocal(),
     receivedQty: '',
     unitCost: '',
     expiryDate: '',
@@ -127,6 +143,84 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
     }
   }, [prefillReceiveItem])
 
+  useEffect(() => {
+    if (activeView === 'catalog' && scanInputRef.current) {
+      scanInputRef.current.focus()
+    }
+  }, [activeView])
+
+  useEffect(() => {
+    if (!isReceiveBatchOpen || !batchForm.inventoryItemId) {
+      setReceiveItemMeta(null)
+      return
+    }
+    let cancelled = false
+    window.omega.inventory.get(parseInt(batchForm.inventoryItemId, 10))
+      .then((detail) => {
+        if (cancelled || !detail) return
+        const mostRecentBatch = Array.isArray(detail.batches) && detail.batches.length > 0 ? detail.batches[0] : null
+        setReceiveItemMeta({
+          name: detail.name,
+          sellingPrice: Number(detail.currentSellingPrice || 0),
+          lastCost: mostRecentBatch ? Number(mostRecentBatch.unitCost || 0) : null
+        })
+      })
+      .catch(() => {
+        if (!cancelled) setReceiveItemMeta(null)
+      })
+    return () => { cancelled = true }
+  }, [isReceiveBatchOpen, batchForm.inventoryItemId])
+
+  const handleScanKeyDown = async (e) => {
+    if (e.key !== 'Enter') return
+    const query = search.trim()
+    if (!query) return
+    e.preventDefault()
+
+    const exactMatch = items.find(
+      (i) => i.sku && i.sku.trim().toLowerCase() === query.toLowerCase()
+    )
+    if (exactMatch) {
+      if (scanReceiveMode) {
+        openReceiveBatchFor(exactMatch)
+      } else {
+        openItemDetail(exactMatch.id)
+      }
+      return
+    }
+
+    // Fallback: query full catalog without category/lowStock filter in case exact SKU is filtered out
+    try {
+      const fullList = await window.omega.inventory.list({ search: query })
+      const matched = fullList.find(
+        (i) => i.sku && i.sku.trim().toLowerCase() === query.toLowerCase()
+      )
+      if (matched) {
+        if (scanReceiveMode) {
+          openReceiveBatchFor(matched)
+        } else {
+          openItemDetail(matched.id)
+        }
+      }
+    } catch (_) {}
+  }
+
+  const openAddItemWithSku = (prefillSku = '') => {
+    setFormError('')
+    setItemForm({
+      sku: prefillSku,
+      name: '',
+      category: CATEGORIES[0],
+      defaultSupplierId: '',
+      minimumStockLevel: '5',
+      currentSellingPrice: '',
+      notes: '',
+      initialQty: '',
+      initialUnitCost: ''
+    })
+    setIsAddItemOpen(true)
+  }
+
   const openItemDetail = async (id) => {
     try {
       const data = await window.omega.inventory.get(id)
@@ -138,6 +232,7 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
 
   const openReceiveBatchFor = (item, prefillRecommended = false) => {
     setFormError('')
+    setQtyInlineError('')
     const recommendedQty = prefillRecommended && item.recommendedReorderQty > 0
       ? String(item.recommendedReorderQty)
       : ''
@@ -150,7 +245,7 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
       batchNo: '',
       supplierId: item.defaultSupplierId || (suppliers[0]?.id || ''),
       supplierDocumentNo: '',
-      receivedAt: new Date().toISOString().slice(0, 10),
+      receivedAt: todayLocal(),
       receivedQty: recommendedQty,
       unitCost: suggestedCost,
       expiryDate: '',
@@ -452,41 +547,20 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
 
       {/* Toolbar & Action buttons */}
       <div className="toolbar">
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flex: 1, flexWrap: 'wrap' }}>
-          <div className="search-input-wrap">
-            <span className="search-icon"><Search size={14} /></span>
-            <input
-              type="text"
-              className="search-input"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by part name or SKU..."
-            />
-          </div>
-
-          <select
-            className="form-select"
-            style={{ width: 'auto', minWidth: '170px' }}
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
+        <div className="filter-chips">
+          <button
+            type="button"
+            className={`chip ${activeView === 'catalog' ? 'active' : ''}`}
+            onClick={() => setActiveView('catalog')}
           >
-            📦 All Stock Items ({summary.totalItems})
+            All Stock Items ({summary.totalItems})
           </button>
           <button
             type="button"
             className={`chip ${summary.lowStockCount > 0 ? 'chip-danger' : ''} ${activeView === 'danger' ? 'active' : ''}`}
             onClick={() => setActiveView('danger')}
           >
-            🚨 Stock Danger List ({summary.lowStockCount})
-          </button>
-          <button
-            type="button"
-            className={`chip ${lowStockOnly ? 'active' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-            onClick={() => setLowStockOnly(!lowStockOnly)}
-          >
-            <AlertTriangle size={14} />
-            <span>Low Stock Only</span>
+            Stock Danger List ({summary.lowStockCount})
           </button>
         </div>
 
@@ -510,21 +584,7 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
             type="button"
             className="btn btn-primary"
             style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-            onClick={() => {
-              setFormError('')
-              setItemForm({
-                sku: '',
-                name: '',
-                category: CATEGORIES[0],
-                defaultSupplierId: '',
-                minimumStockLevel: '5',
-                currentSellingPrice: '',
-                notes: '',
-                initialQty: '',
-                initialUnitCost: ''
-              })
-              setIsAddItemOpen(true)
-            }}
+            onClick={() => openAddItemWithSku('')}
           >
             <Plus size={15} />
             <span>Add New Item</span>
@@ -533,22 +593,34 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
       </div>
 
       {/* =================================================================== */}
-      {/* VIEW 1: ALL STOCK ITEMS CATALOG (SCRUM-24)                          */}
+      {/* VIEW 1: ALL STOCK ITEMS CATALOG (SCRUM-24, UX-21)                   */}
       {/* =================================================================== */}
       {activeView === 'catalog' && (
         <>
           <div className="toolbar">
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flex: 1, flexWrap: 'wrap' }}>
-              <div className="search-input-wrap">
-                <span className="search-icon">🔍</span>
+              <div className="search-input-wrap" style={{ minWidth: '280px' }}>
+                <span className="search-icon"><ScanBarcode size={15} /></span>
                 <input
+                  ref={scanInputRef}
                   type="text"
                   className="search-input"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search by part name or SKU..."
+                  onKeyDown={handleScanKeyDown}
+                  placeholder="Scan SKU / type name (Enter to open)..."
+                  autoFocus
                 />
               </div>
+
+              <button
+                type="button"
+                className={`chip ${scanReceiveMode ? 'active' : ''}`}
+                onClick={() => setScanReceiveMode((prev) => !prev)}
+                title="When active, scanning an exact SKU + Enter opens the Receive Stock form directly"
+              >
+                Scan → {scanReceiveMode ? 'Receive' : 'Details'}
+              </button>
 
               <select
                 className="form-select"
@@ -565,9 +637,11 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
               <button
                 type="button"
                 className={`chip ${lowStockOnly ? 'active' : ''}`}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                 onClick={() => setLowStockOnly(!lowStockOnly)}
               >
-                ⚠️ Low Stock Filter
+                <AlertTriangle size={14} />
+                <span>Low Stock Only</span>
               </button>
             </div>
           </div>
@@ -579,7 +653,20 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
               </div>
             ) : items.length === 0 ? (
               <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                No inventory items found. Click &quot;+ Add New Item&quot; to register parts.
+                <div style={{ marginBottom: '12px' }}>
+                  {search.trim()
+                    ? `No inventory item matched "${search.trim()}".`
+                    : 'No inventory items found. Click "+ Add New Item" to register parts.'}
+                </div>
+                {search.trim() && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => openAddItemWithSku(search.trim())}
+                  >
+                    + Create item with SKU {search.trim()}
+                  </button>
+                )}
               </div>
             ) : (
               <table className="data-table">
@@ -899,81 +986,6 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
                   <th>Received / Left</th>
                   <th>Unit Cost</th>
                   <th style={{ textAlign: 'right' }}>Total Cost</th>
-        ) : (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>SKU / Code</th>
-                <th>Item Name</th>
-                <th>Category</th>
-                <th>Total In Stock</th>
-                <th>Reorder Level</th>
-                <th>FIFO Avg Cost</th>
-                <th>Selling Price</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id} style={{ background: item.isLowStock ? '#FFFDF8' : 'transparent' }}>
-                  <td style={{ fontWeight: 700, color: 'var(--text-muted)' }}>{item.sku}</td>
-                  <td>
-                    <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{item.name}</div>
-                    {item.defaultSupplierName && (
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                        Supplier: {item.defaultSupplierName}
-                      </div>
-                    )}
-                  </td>
-                  <td>
-                    <span style={{ fontSize: '11px', background: 'var(--bg-main)', padding: '3px 8px', borderRadius: '4px', border: '1px solid var(--border-color)' }}>
-                      {item.category}
-                    </span>
-                  </td>
-                  <td>
-                    <span style={{ fontWeight: 800, fontSize: '14px', color: item.isLowStock ? 'var(--danger)' : 'var(--text-main)' }}>
-                      {item.totalStock}
-                    </span>
-                    <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginLeft: '4px' }}>
-                      ({item.activeBatchesCount} {item.activeBatchesCount === 1 ? 'batch' : 'batches'})
-                    </span>
-                  </td>
-                  <td style={{ color: 'var(--text-muted)' }}>{item.minimumStockLevel} units</td>
-                  <td style={{ color: 'var(--text-muted)' }}>
-                    Rs. {Math.round(item.weightedUnitCost).toLocaleString()}
-                  </td>
-                  <td style={{ fontWeight: 700 }}>
-                    Rs. {item.currentSellingPrice ? item.currentSellingPrice.toLocaleString() : '0.00'}
-                  </td>
-                  <td>
-                    <Badge
-                      status={item.isLowStock ? 'low_stock' : 'in_stock'}
-                      text={item.isLowStock ? 'Low Stock' : 'In Stock'}
-                    />
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', gap: '6px' }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                        onClick={() => openItemDetail(item.id)}
-                      >
-                        <span>Batches ({item.activeBatchesCount})</span>
-                        <ArrowRight size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                        onClick={() => openReceiveBatchFor(item)}
-                      >
-                        <Plus size={13} />
-                        <span>Receive</span>
-                      </button>
-                    </div>
-                  </td>
                 </tr>
               </thead>
               <tbody>
@@ -1332,7 +1344,15 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
               <select
                 className="form-select"
                 value={batchForm.inventoryItemId}
-                onChange={(e) => setBatchForm({ ...batchForm, inventoryItemId: e.target.value })}
+                onChange={(e) => {
+                  const nextId = e.target.value
+                  const matched = items.find((i) => String(i.id) === String(nextId))
+                  setBatchForm((prev) => ({
+                    ...prev,
+                    inventoryItemId: nextId,
+                    supplierId: matched?.defaultSupplierId || prev.supplierId
+                  }))
+                }}
                 required
               >
                 <option value="">Select item...</option>
@@ -1344,6 +1364,56 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
               </select>
             </div>
 
+            {/* UX-22: Last Cost & Margin Guard */}
+            {receiveItemMeta && (() => {
+              const enteredCost = String(batchForm.unitCost ?? '').trim() !== '' ? Number(batchForm.unitCost) : NaN
+              const sell = receiveItemMeta.sellingPrice
+              const hasValidCost = Number.isFinite(enteredCost) && enteredCost >= 0
+              const marginPct = hasValidCost && sell > 0
+                ? Math.round(((sell - enteredCost) / sell) * 100)
+                : null
+              const isLowMargin = marginPct !== null && marginPct < 10
+              return (
+                <div style={{ marginBottom: '14px', padding: '10px 12px', background: 'var(--bg-main)', borderRadius: '6px', border: '1px solid var(--border-color)', fontSize: '12px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span>
+                        Last cost:{' '}
+                        <strong>
+                          {receiveItemMeta.lastCost !== null
+                            ? `Rs. ${receiveItemMeta.lastCost.toLocaleString()}`
+                            : 'No prior batch'}
+                        </strong>
+                      </span>
+                      <span>
+                        Selling price: <strong>Rs. {sell.toLocaleString()}</strong>
+                      </span>
+                      {marginPct !== null && (
+                        <span style={{ fontWeight: 700, color: marginPct < 0 ? 'var(--danger)' : marginPct < 10 ? 'var(--warning-text)' : 'var(--success-text)' }}>
+                          Margin {marginPct}%
+                        </span>
+                      )}
+                    </div>
+                    {receiveItemMeta.lastCost !== null && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ padding: '2px 8px', fontSize: '11px' }}
+                        onClick={() => setBatchForm((prev) => ({ ...prev, unitCost: String(receiveItemMeta.lastCost) }))}
+                      >
+                        Use last cost
+                      </button>
+                    )}
+                  </div>
+                  {isLowMargin && (
+                    <div style={{ marginTop: '8px', padding: '7px 10px', borderRadius: '4px', background: marginPct < 0 ? 'var(--danger-bg)' : '#FEF6EC', color: marginPct < 0 ? 'var(--danger-text)' : '#B26A0E', fontWeight: 600 }}>
+                      Selling at Rs. {sell.toLocaleString()} with cost Rs. {enteredCost.toLocaleString()} leaves {marginPct}%
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
+
             <div className="form-row">
               <div className="form-group">
                 <label className="form-label">Received Quantity <span className="req">*</span></label>
@@ -1352,11 +1422,26 @@ export const Inventory = ({ prefillReceiveItem = null }) => {
                   step="any"
                   className="form-input"
                   value={batchForm.receivedQty}
-                  onChange={(e) => setBatchForm({ ...batchForm, receivedQty: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setBatchForm({ ...batchForm, receivedQty: val })
+                    const trimmed = String(val).trim()
+                    if (trimmed === '') {
+                      setQtyInlineError('')
+                    } else {
+                      const n = Number(trimmed)
+                      setQtyInlineError(!Number.isFinite(n) || n <= 0 ? 'Quantity must be greater than 0.' : '')
+                    }
+                  }}
                   placeholder="e.g. 20"
                   required
                   autoFocus
                 />
+                {qtyInlineError && (
+                  <div style={{ color: 'var(--danger)', fontSize: '11px', marginTop: '4px', fontWeight: 600 }}>
+                    {qtyInlineError}
+                  </div>
+                )}
               </div>
               <div className="form-group">
                 <label className="form-label">Unit Cost Price (Rs.) <span className="req">*</span></label>
