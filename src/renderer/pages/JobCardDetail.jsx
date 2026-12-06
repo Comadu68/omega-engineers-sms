@@ -275,6 +275,10 @@ export const JobCardDetail = ({ jobId, onBack, onNavigateToInvoice, currentUser 
 
     try {
       setIsSubmitting(true)
+      // Enforce completed-before-invoicing backend rule (c1dc490) seamlessly during 1-click close & bill
+      if (job.status !== 'completed') {
+        await window.omega.jobs.updateStatus(job.id, 'completed')
+      }
       const invoice = await window.omega.invoices.generateFromJob(job.id, {
         discount: discountVal,
         userId: activeUser?.id || null

@@ -3,8 +3,10 @@ import { Search, Plus, ArrowRight, X } from 'lucide-react'
 import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
 import { JobCardDetail } from './JobCardDetail'
+import { canPerformAction } from '../utils/actionPermissions'
 
 export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, prefillData = null, onNavigateToInvoice, currentUser = null }) => {
+  const [activeUser, setActiveUser] = useState(currentUser)
   const [internalSelectedJobId, setInternalSelectedJobId] = useState(initialSelectedJobId)
   const selectedJobId = onSelectJobId ? initialSelectedJobId : internalSelectedJobId
   const setSelectedJobId = (id) => {
@@ -23,6 +25,7 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
   // New Job Card Modal
   const [isNewJobModalOpen, setIsNewJobModalOpen] = useState(false)
   const [customers, setCustomers] = useState([])
+  const [customerSearch, setCustomerSearch] = useState('')
   const [customerVehicles, setCustomerVehicles] = useState([])
   const [jobForm, setJobForm] = useState({
     customerId: '',
@@ -36,6 +39,16 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
   })
   const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  useEffect(() => {
+    if (currentUser) {
+      setActiveUser(currentUser)
+    } else if (!activeUser && window.omega?.auth?.getCurrentUser) {
+      window.omega.auth.getCurrentUser().then(setActiveUser).catch(() => {})
+    }
+  }, [currentUser])
+
+  const canCreateJob = canPerformAction(activeUser, 'jobs.create')
 
   const loadData = async () => {
     try {
@@ -66,7 +79,9 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
   }, [prefillData])
 
   const openNewJobModalWithPrefill = async (prefill) => {
+    if (!canCreateJob) return
     setFormError('')
+    setCustomerSearch('')
     try {
       const custList = await window.omega.customers.list()
       setCustomers(custList)
@@ -95,7 +110,9 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
   }
 
   const openNewJobModal = async () => {
+    if (!canCreateJob) return
     setFormError('')
+    setCustomerSearch('')
     try {
       const custList = await window.omega.customers.list()
       setCustomers(custList)
@@ -231,15 +248,17 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
             placeholder="Search by Job ID, customer, vehicle no..."
           />
         </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={openNewJobModal}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-        >
-          <Plus size={15} />
-          <span>New Job Card</span>
-        </button>
+        {canCreateJob && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={openNewJobModal}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          >
+            <Plus size={15} />
+            <span>New Job Card</span>
+          </button>
+        )}
       </div>
 
       {/* Filter Chips */}
@@ -291,7 +310,9 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
           </div>
         ) : filteredJobCards.length === 0 ? (
           <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
-            No job cards found for this filter. Click "+ New Job Card" to open one.
+            {canCreateJob
+              ? 'No job cards found for this filter. Click "+ New Job Card" to open one.'
+              : 'No job cards found for this filter.'}
           </div>
         ) : (
           <table className="data-table">
@@ -430,6 +451,14 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
             <div className="form-row">
               <div className="form-group">
                 <label className="form-label">Customer <span className="req">*</span></label>
+                <input
+                  type="text"
+                  className="form-input"
+                  style={{ marginBottom: '6px' }}
+                  value={customerSearch}
+                  onChange={(e) => setCustomerSearch(e.target.value)}
+                  placeholder="Filter customer by name or phone..."
+                />
                 <select
                   className="form-select"
                   value={jobForm.customerId}
@@ -437,11 +466,20 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
                   required
                 >
                   <option value="">Select customer...</option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.fullName} ({c.phone})
-                    </option>
-                  ))}
+                  {customers
+                    .filter((c) => {
+                      if (!customerSearch.trim()) return true
+                      const q = customerSearch.trim().toLowerCase()
+                      return (
+                        (c.fullName && c.fullName.toLowerCase().includes(q)) ||
+                        (c.phone && c.phone.toLowerCase().includes(q))
+                      )
+                    })
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.fullName} ({c.phone})
+                      </option>
+                    ))}
                 </select>
               </div>
 

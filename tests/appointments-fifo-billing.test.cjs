@@ -197,8 +197,19 @@ async function runTests() {
   jobService.addTask(job2.id, { description: 'Replace front brake pads', serviceCharge: 2500 })
   jobService.addPart(job2.id, { inventoryItemId: item.id, qty: 2 })
 
-  // 5. SCRUM-31 / Bug WW-07 & Feature WW-F1: Invoicing validations and auto-completion
-  console.log('[Test 5] SCRUM-31: Testing discount guards and auto-completion upon billing...')
+  // 5. SCRUM-31 / Bug WW-07 & Feature WW-F1: Invoicing validations and completion guards
+  console.log('[Test 5] SCRUM-31: Testing completion guard, discount guards, and billing immutability...')
+  // Incomplete job must be completed before invoicing
+  let incompleteJobBlocked = false
+  try {
+    invoiceService.generateFromJob(job2.id, { discount: 0 })
+  } catch (err) {
+    incompleteJobBlocked = err.message.includes('Complete the Job Card')
+  }
+  assert.strictEqual(incompleteJobBlocked, true, 'Generating invoice for incomplete job card must be rejected.')
+
+  jobService.updateStatus(job2.id, 'completed')
+
   // Negative discount rejected
   let negDiscountBlocked = false
   try {

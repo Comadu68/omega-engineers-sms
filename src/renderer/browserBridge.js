@@ -103,7 +103,7 @@ export function initBrowserBridge() {
       get: (id) => invoke('invoices:get', id),
       getByJob: (jId) => invoke('invoices:getByJob', jId),
       generateFromJob: (jId, opts) => invoke('invoices:generateFromJob', { jobId: jId, options: opts }),
-      cancel: (id) => invoke('invoices:cancel', id)
+      voidInvoice: (id, reason) => invoke('invoices:void', { id, reason })
     },
     payments: {
       record: (p) => invoke('payments:record', p),

@@ -1,4 +1,7 @@
 const dbHelper = require('../../database/db.cjs')
+const { logAudit } = require('../utils/auditUtils.cjs')
+
+const roundMoney = (val) => Math.round((Number(val) || 0) * 100) / 100
 
 const record = ({
   invoiceId,
@@ -7,15 +10,43 @@ const record = ({
   referenceNo = '',
   notes = '',
   userId = null
-}) => {
-  const payAmount = parseFloat(amount)
-  if (!invoiceId || isNaN(payAmount) || payAmount <= 0) {
+} = {}) => {
+  const rawAmount = typeof amount === 'number' ? amount : Number(String(amount ?? '').trim())
+  const isBlankString = typeof amount === 'string' && amount.trim() === ''
+  if (!invoiceId || amount === null || amount === undefined || isBlankString || !Number.isFinite(rawAmount) || rawAmount <= 0) {
     throw new Error('Valid invoice ID and positive payment amount are required.')
   }
 
+  const payAmount = roundMoney(rawAmount)
+  if (payAmount <= 0) {
+    throw new Error('Valid invoice ID and positive payment amount are required.')
+  }
+
+  const method = typeof paymentMethod === 'string' && paymentMethod.trim() ? paymentMethod.trim() : 'Cash'
+  const cleanRef = typeof referenceNo === 'string' && referenceNo.trim() ? referenceNo.trim() : null
+  const cleanNotes = typeof notes === 'string' && notes.trim() ? notes.trim() : null
+
   return dbHelper.runTransaction(() => {
-    const invoice = dbHelper.queryOne('SELECT id, total FROM invoices WHERE id = ?', [invoiceId])
+    const invoice = dbHelper.queryOne(
+      'SELECT id, total, payment_status FROM invoices WHERE id = ?',
+      [invoiceId]
+    )
     if (!invoice) throw new Error('Invoice not found.')
+    if (invoice.payment_status === 'void') {
+      throw new Error('Cannot record a payment on a void invoice.')
+    }
+
+    const paidRow = dbHelper.queryOne(
+      'SELECT COALESCE(SUM(amount), 0) AS paid FROM payments WHERE invoice_id = ?',
+      [invoiceId]
+    )
+    const invoiceTotal = roundMoney(invoice.total)
+    const existingPaid = roundMoney(paidRow ? paidRow.paid : 0)
+    const outstanding = roundMoney(invoiceTotal - existingPaid)
+
+    if (payAmount > outstanding + 0.005) {
+      throw new Error(`Payment exceeds the outstanding balance of ${outstanding.toFixed(2)}.`)
+    }
 
     // Record payment
     const res = dbHelper.runSql(
@@ -24,23 +55,22 @@ const record = ({
       [
         invoiceId,
         payAmount,
-        paymentMethod.trim(),
-        referenceNo ? referenceNo.trim() : null,
-        notes ? notes.trim() : null,
+        method,
+        cleanRef,
+        cleanNotes,
         userId
       ]
     )
 
-    // Calculate new total paid
+    // Recompute total paid & payment status
     const totalPaidRow = dbHelper.queryOne(
-      'SELECT SUM(amount) AS totalPaid FROM payments WHERE invoice_id = ?',
+      'SELECT COALESCE(SUM(amount), 0) AS totalPaid FROM payments WHERE invoice_id = ?',
       [invoiceId]
     )
-    const totalPaid = totalPaidRow ? totalPaidRow.totalPaid : 0
+    const totalPaid = roundMoney(totalPaidRow ? totalPaidRow.totalPaid : 0)
 
-    // Update payment status
     let newStatus = 'unpaid'
-    if (totalPaid >= invoice.total) {
+    if (totalPaid >= invoiceTotal - 0.005) {
       newStatus = 'paid'
     } else if (totalPaid > 0) {
       newStatus = 'partially_paid'
@@ -51,12 +81,20 @@ const record = ({
       [newStatus, invoiceId]
     )
 
+    logAudit({
+      userId,
+      action: 'record_payment',
+      entityType: 'invoice',
+      entityId: invoiceId,
+      details: { amount: payAmount, method }
+    })
+
     return {
       paymentId: res.lastInsertRowid,
       invoiceId,
       amount: payAmount,
       totalPaid,
-      balance: Math.max(0, invoice.total - totalPaid),
+      balance: Math.max(0, roundMoney(invoiceTotal - totalPaid)),
       paymentStatus: newStatus
     }
   })

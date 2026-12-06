@@ -280,6 +280,7 @@ export default function App() {
                   setSelectedJobId(jId)
                   setActiveTab('jobcards')
                 }}
+                currentUser={currentUser}
               />
             )}
 
@@ -287,6 +288,7 @@ export default function App() {
               <Invoices
                 initialSelectedInvoiceId={selectedInvoiceId}
                 onSelectInvoiceId={setSelectedInvoiceId}
+                currentUser={currentUser}
               />
             )}
 
