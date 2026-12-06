@@ -464,6 +464,29 @@ async function runTests() {
       'payments:record must overwrite forged userId with billing caller.id'
     )
 
+    // 6d-2. Split tender sequential payments (3,000 Cash + 4,000 Card closes 7,000 balance) & search with limit
+    const split1 = await billingClient.omega.payments.record({
+      invoiceId: inv3.id,
+      amount: 3000,
+      paymentMethod: 'Cash'
+    })
+    assert.strictEqual(split1.paymentStatus, 'partially_paid')
+    assert.strictEqual(split1.balance, 4000)
+
+    const split2 = await billingClient.omega.payments.record({
+      invoiceId: inv3.id,
+      amount: 4000,
+      paymentMethod: 'Credit / Debit Card',
+      referenceNo: 'POS-8821'
+    })
+    assert.strictEqual(split2.paymentStatus, 'paid')
+    assert.strictEqual(split2.balance, 0)
+
+    const custSearchRes = await recClient.omega.customers.list({ search: 'CAE-4455', limit: 20 })
+    assert.strictEqual(custSearchRes.length, 1, 'customers:list with registration search & limit must find matching customer')
+    const vehSearchRes = await recClient.omega.vehicles.list({ customerId: customer.id, search: 'CAE-4455' })
+    assert.strictEqual(vehSearchRes.length, 1, 'vehicles:list with customerId & search must filter vehicles')
+
     // 6e. Admin can void an unpaid invoice over IPC
     const job4 = await recClient.omega.jobs.create({
       customerId: customer.id,

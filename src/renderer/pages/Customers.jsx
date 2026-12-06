@@ -15,6 +15,7 @@ import {
 import { Modal } from '../components/Modal'
 import { Badge } from '../components/Badge'
 import { canPerformAction } from '../utils/actionPermissions'
+import { validateCustomerInputs } from '../utils/customerValidation'
 
 const EMPTY_VEHICLE_FORM = {
   registrationNo: '',
@@ -69,63 +70,6 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
 
   const canEdit = canPerformAction(activeUser, 'customers.create')
   const canDeleteVehicle = canPerformAction(activeUser, 'vehicles.delete')
-
-  const validateCustomerInputs = (form) => {
-    const errors = {}
-    const name = form.fullName ? form.fullName.trim() : ''
-    if (!name) {
-      errors.fullName = 'Customer full name is required.'
-    } else if (name.length < 2) {
-      errors.fullName = 'Full name must be at least 2 characters.'
-    } else if (!/\p{L}/u.test(name) || !/^[\p{L}\p{M}\s.'-]+$/u.test(name)) {
-      errors.fullName = 'Name may only contain English or Sinhala letters, spaces, dots, and hyphens (no numbers or symbols).'
-    }
-
-    const phone = form.phone ? form.phone.trim() : ''
-    if (!phone) {
-      errors.phone = 'Customer primary phone number is required.'
-    } else if (!/^[\d\s+\-.()]+$/.test(phone)) {
-      errors.phone = 'Phone number contains invalid characters.'
-    } else {
-      let cleaned = phone.replace(/[\s\-.()]/g, '')
-      if (cleaned.startsWith('+940')) cleaned = cleaned.slice(3)
-      else if (cleaned.startsWith('+94')) cleaned = '0' + cleaned.slice(3)
-      else if (cleaned.startsWith('00940')) cleaned = cleaned.slice(4)
-      else if (cleaned.startsWith('0094')) cleaned = '0' + cleaned.slice(4)
-      else if (cleaned.startsWith('940') && cleaned.length === 12) cleaned = cleaned.slice(2)
-      else if (cleaned.startsWith('94') && cleaned.length === 11) cleaned = '0' + cleaned.slice(2)
-
-      if (!/^0[1-9]\d{8}$/.test(cleaned)) {
-        errors.phone = 'Enter a valid 10-digit Sri Lankan phone number (e.g. 077 123 4567, 011 234 5678, or +94 77 123 4567).'
-      }
-    }
-
-    const alt = form.alternatePhone ? form.alternatePhone.trim() : ''
-    if (alt) {
-      if (!/^[\d\s+\-.()]+$/.test(alt)) {
-        errors.alternatePhone = 'Alternate phone contains invalid characters.'
-      } else {
-        let cleanedAlt = alt.replace(/[\s\-.()]/g, '')
-        if (cleanedAlt.startsWith('+940')) cleanedAlt = cleanedAlt.slice(3)
-        else if (cleanedAlt.startsWith('+94')) cleanedAlt = '0' + cleanedAlt.slice(3)
-        else if (cleanedAlt.startsWith('00940')) cleanedAlt = cleanedAlt.slice(4)
-        else if (cleanedAlt.startsWith('0094')) cleanedAlt = '0' + cleanedAlt.slice(4)
-        else if (cleanedAlt.startsWith('940') && cleanedAlt.length === 12) cleanedAlt = cleanedAlt.slice(2)
-        else if (cleanedAlt.startsWith('94') && cleanedAlt.length === 11) cleanedAlt = '0' + cleanedAlt.slice(2)
-
-        if (!/^0[1-9]\d{8}$/.test(cleanedAlt)) {
-          errors.alternatePhone = 'Enter a valid Sri Lankan alternate phone number.'
-        }
-      }
-    }
-
-    const email = form.email ? form.email.trim() : ''
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errors.email = 'Please enter a valid email address (e.g. customer@example.com).'
-    }
-
-    return errors
-  }
 
   const loadCustomers = async () => {
     try {
