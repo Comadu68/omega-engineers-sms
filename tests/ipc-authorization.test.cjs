@@ -141,6 +141,9 @@ async function runRuntimeChecks() {
       ['expenses:list', {}],
       ['reports:dailySummary', undefined],
       ['backup:create', undefined],
+      ['backup:getStatus', undefined],
+      ['security:getStatus', undefined],
+      ['security:revealRecoveryKey', {}],
       ['settings:updateMultiple', {}]
     ]
 
@@ -154,6 +157,9 @@ async function runRuntimeChecks() {
     const mechDeniedChannels = [
       ['settings:updateMultiple', { station_name: 'Hacked' }],
       ['backup:create', undefined],
+      ['backup:setAutoConfig', {}],
+      ['security:getStatus', undefined],
+      ['security:verifyAuditLog', undefined],
       ['invoices:generateFromJob', { jobId: 1 }],
       ['appointments:create', {}],
       ['reports:dailySummary', undefined],

@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS app_meta (
   value TEXT NOT NULL
 );
 
-INSERT OR IGNORE INTO app_meta(key, value) VALUES ('schema_version', '1');
+INSERT OR IGNORE INTO app_meta(key, value) VALUES ('schema_version', '2');
 
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -271,5 +271,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
   entity_id TEXT,
   details_json TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  prev_hash TEXT,
+  row_hash TEXT,
   FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE SET NULL
 );

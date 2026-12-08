@@ -1,4 +1,5 @@
 const authService = require('../services/authService.cjs')
+const { logAudit } = require('../utils/auditUtils.cjs')
 
 const sessionsBySenderId = new Map()
 const sessionsBySenderObject = new WeakMap()
@@ -82,7 +83,7 @@ const attachDestroyHook = (sender) => {
   }
 }
 
-const setSessionForEvent = (event, user) => {
+const setSessionForEvent = (event, user, { firstRunSetupActive = false } = {}) => {
   const sender = getSenderFromEvent(event)
   if (!sender || isSenderDestroyed(sender)) {
     throw new Error('Cannot establish authenticated session without an active renderer window.')
@@ -91,10 +92,13 @@ const setSessionForEvent = (event, user) => {
     throw new Error('Invalid user record for session.')
   }
 
-  const sessionRecord = Object.freeze({
+  const sessionRecord = {
     userId: Number(user.id),
-    authenticatedAt: new Date().toISOString()
-  })
+    authenticatedAt: new Date().toISOString(),
+    locked: false,
+    lockedAt: null,
+    firstRunSetupActive: Boolean(firstRunSetupActive)
+  }
 
   const idKey = getSenderIdKey(sender)
   if (idKey) {
@@ -102,6 +106,33 @@ const setSessionForEvent = (event, user) => {
   }
   sessionsBySenderObject.set(sender, sessionRecord)
   attachDestroyHook(sender)
+}
+
+const isSessionLockedForEvent = (event) => {
+  const session = getRawSessionForEvent(event)
+  return Boolean(session && session.locked === true)
+}
+
+const setSessionLockedForEvent = (event, locked) => {
+  const session = getRawSessionForEvent(event)
+  if (!session) {
+    throw new Error('Authentication required. Please sign in.')
+  }
+  session.locked = Boolean(locked)
+  session.lockedAt = locked ? new Date().toISOString() : null
+  return session.locked
+}
+
+const isFirstRunSetupSession = (event) => {
+  const session = getRawSessionForEvent(event)
+  return Boolean(session && session.firstRunSetupActive === true)
+}
+
+const clearFirstRunSetupFlag = (event) => {
+  const session = getRawSessionForEvent(event)
+  if (session) {
+    session.firstRunSetupActive = false
+  }
 }
 
 const getRawSessionForEvent = (event) => {
@@ -156,14 +187,14 @@ const register = (customIpcMain = null) => {
 
   ipcMain.handle('auth:setupAdmin', async (event, payload) => {
     const user = authService.setupAdmin(payload)
-    setSessionForEvent(event, user)
+    setSessionForEvent(event, user, { firstRunSetupActive: true })
     return user
   })
 
   ipcMain.handle('auth:login', async (event, credentials) => {
     clearSessionForEvent(event)
     const user = authService.login(credentials)
-    setSessionForEvent(event, user)
+    setSessionForEvent(event, user, { firstRunSetupActive: false })
     return user
   })
 
@@ -179,9 +210,51 @@ const register = (customIpcMain = null) => {
 
   ipcMain.handle('auth:getCurrentUser', async (event) => {
     try {
-      return requireAuthenticatedSession(event)
+      const user = requireAuthenticatedSession(event)
+      return {
+        ...user,
+        locked: isSessionLockedForEvent(event)
+      }
     } catch (_) {
       return null
+    }
+  })
+
+  ipcMain.handle('auth:lockSession', async (event) => {
+    const caller = authorize(event, ALL)
+    setSessionLockedForEvent(event, true)
+    try {
+      logAudit({
+        userId: caller.id,
+        action: 'session_locked',
+        entityType: 'users',
+        entityId: String(caller.id),
+        details: { username: caller.username }
+      })
+    } catch (_) {}
+    return { locked: true }
+  })
+
+  ipcMain.handle('auth:unlockSession', async (event, payload) => {
+    const caller = authorize(event, ALL, { allowWhenLocked: true })
+    const password = typeof payload === 'string' ? payload : payload?.password
+    const verified = authService.verifyUserPassword(caller.id, password, { purpose: 'unlock' })
+    setSessionLockedForEvent(event, false)
+    try {
+      logAudit({
+        userId: verified.id,
+        action: 'session_unlocked',
+        entityType: 'users',
+        entityId: String(verified.id),
+        details: { username: verified.username }
+      })
+    } catch (_) {}
+    return {
+      success: true,
+      user: {
+        ...verified,
+        locked: false
+      }
     }
   })
 
@@ -216,6 +289,10 @@ module.exports = {
   register,
   requireAuthenticatedSession,
   requireAdminSession,
+  isSessionLockedForEvent,
+  setSessionLockedForEvent,
+  isFirstRunSetupSession,
+  clearFirstRunSetupFlag,
   clearSessionForWebContents,
   clearSessionForEvent,
   clearAllSessions

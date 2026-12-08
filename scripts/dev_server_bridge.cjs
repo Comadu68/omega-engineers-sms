@@ -21,6 +21,9 @@ const expenseService = require('../src/main/services/expenseService.cjs')
 const reportService = require('../src/main/services/reportService.cjs')
 const settingsService = require('../src/main/services/settingsService.cjs')
 const backupService = require('../src/main/services/backupService.cjs')
+const storageInspector = require('../src/main/services/storageInspector.cjs')
+const keyManager = require('../src/main/services/keyManager.cjs')
+const auditUtils = require('../src/main/utils/auditUtils.cjs')
 const { R, ALL, FRONT_DESK, BILLING } = require('../src/main/utils/ipcAuthorize.cjs')
 
 // Mirror RBAC role matrices and caller guards from src/main/ipc/*.cjs
@@ -84,7 +87,17 @@ async function handleIpc(channel, args) {
       return { success: true }
     case 'auth:getCurrentUser':
       // Return active bridge session user or null when unauthenticated (non-throwing, matching auth.ipc.cjs)
-      return activeSessionUser || null
+      return activeSessionUser ? { ...activeSessionUser, locked: Boolean(activeSessionUser.locked) } : null
+    case 'auth:lockSession':
+      requireBridgeCaller(caller)
+      activeSessionUser = { ...activeSessionUser, locked: true }
+      return { locked: true }
+    case 'auth:unlockSession': {
+      requireBridgeCaller(caller)
+      const verified = authService.verifyUserPassword(caller.id, args?.password, { purpose: 'unlock' })
+      activeSessionUser = { ...verified, locked: false }
+      return { success: true, user: activeSessionUser }
+    }
     case 'auth:getUsers':
       requireBridgeAdmin(caller)
       return authService.getUsers(caller)
@@ -303,21 +316,70 @@ async function handleIpc(channel, args) {
       requireBridgeAdmin(caller)
       return reportService.mechanicPerformanceReport(args || {})
 
-    // Backup (admin-only RBAC parity with src/main/ipc/backup.ipc.cjs)
+    // Backup & Security (admin-only RBAC parity with src/main/ipc/backup.ipc.cjs & security.ipc.cjs)
+    case 'backup:getStatus':
+      requireBridgeAdmin(caller)
+      return backupService.getBackupStatus({ isAdmin: true })
+    case 'backup:getAlerts':
+      requireBridgeCaller(caller)
+      return backupService.getBackupStatus({ isAdmin: caller.role === R.ADMIN })
+    case 'backup:inspectPath':
+      requireBridgeAdmin(caller)
+      return storageInspector.inspectBackupPath(args, dbHelper.getDbPath(), { forceRefresh: true })
+    case 'backup:listExternalDrives':
+      requireBridgeAdmin(caller)
+      return storageInspector.listExternalDrives()
+    case 'backup:selectFolder':
+      requireBridgeAdmin(caller)
+      return null
+    case 'backup:setAutoConfig':
+      requireBridgeAdmin(caller)
+      return backupService.setAutoBackupConfig({ ...(args || {}), userId: caller.id })
+    case 'backup:skipAutoSetup':
+      requireBridgeAdmin(caller)
+      return backupService.skipAutoBackupSetup({ userId: caller.id })
     case 'backup:create':
       requireBridgeAdmin(caller)
-      return backupService.createBackup()
+      return backupService.createBackup({ type: 'manual', userId: caller.id })
+    case 'backup:createExternal':
+      requireBridgeAdmin(caller)
+      return backupService.createExternalBackup({ targetDir: args?.targetDir, userId: caller.id })
     case 'backup:list':
+      requireBridgeCaller(caller)
       return backupService.listBackups()
     case 'backup:restore':
       requireBridgeAdmin(caller)
-      return backupService.restoreBackup(args)
+      authService.verifyAdminPassword(caller.id, args?.adminPassword, { purpose: 'restore_backup' })
+      return backupService.restoreBackup({ ...(args || {}), userId: caller.id })
     case 'backup:openFolder':
       requireBridgeAdmin(caller)
-      return { success: true }
+      return backupService.openBackupFolder()
     case 'backup:selectFile':
       requireBridgeAdmin(caller)
       return null
+    case 'security:getStatus':
+      requireBridgeAdmin(caller)
+      return {
+        cipher: keyManager.CIPHER_NAME,
+        keyStatus: keyManager.getKeystoreStatus(dbHelper.getCurrentDbDir()),
+        auditChain: auditUtils.verifyAuditChain()
+      }
+    case 'security:getInitialRecoveryKey':
+      requireBridgeAdmin(caller)
+      return { recoveryKey: keyManager.revealRecoveryKey(dbHelper.getCurrentDbDir()), acknowledged: false }
+    case 'security:revealRecoveryKey':
+      requireBridgeAdmin(caller)
+      authService.verifyAdminPassword(caller.id, args?.adminPassword, { purpose: 'reveal_recovery_key' })
+      return { recoveryKey: keyManager.revealRecoveryKey(dbHelper.getCurrentDbDir()) }
+    case 'security:acknowledgeRecoveryKey':
+      requireBridgeAdmin(caller)
+      return keyManager.acknowledgeRecoveryKey(dbHelper.getCurrentDbDir())
+    case 'security:verifyAuditLog':
+      requireBridgeAdmin(caller)
+      return auditUtils.verifyAuditChain()
+    case 'security:finishFirstRunSetup':
+      requireBridgeAdmin(caller)
+      return { success: true }
 
     // Settings (exact method names matching settingsService.cjs)
     case 'settings:getAll':

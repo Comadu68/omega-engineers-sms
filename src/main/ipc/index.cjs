@@ -10,6 +10,7 @@ const paymentsIpc = require('./payments.ipc.cjs')
 const expensesIpc = require('./expenses.ipc.cjs')
 const reportsIpc = require('./reports.ipc.cjs')
 const backupIpc = require('./backup.ipc.cjs')
+const securityIpc = require('./security.ipc.cjs')
 const settingsIpc = require('./settings.ipc.cjs')
 
 const registerAllIpc = () => {
@@ -25,6 +26,7 @@ const registerAllIpc = () => {
   expensesIpc.register()
   reportsIpc.register()
   backupIpc.register()
+  securityIpc.register()
   settingsIpc.register()
 }
 

@@ -36,6 +36,8 @@ export function initBrowserBridge() {
       login: (c) => invoke('auth:login', c),
       logout: () => invoke('auth:logout'),
       getCurrentUser: () => invoke('auth:getCurrentUser'),
+      lockSession: () => invoke('auth:lockSession'),
+      unlockSession: (password) => invoke('auth:unlockSession', { password }),
       getUsers: () => invoke('auth:getUsers'),
       createUser: (p) => invoke('auth:createUser', p),
       updateUser: (id, d) => invoke('auth:updateUser', { id, data: d }),
@@ -123,11 +125,28 @@ export function initBrowserBridge() {
       mechanicPerformance: (f) => invoke('reports:mechanicPerformance', f)
     },
     backup: {
+      getStatus: () => invoke('backup:getStatus'),
+      getAlerts: () => invoke('backup:getAlerts'),
+      inspectPath: (dirPath) => invoke('backup:inspectPath', dirPath),
+      listExternalDrives: () => invoke('backup:listExternalDrives'),
+      selectFolder: () => invoke('backup:selectFolder'),
+      setAutoConfig: (payload) => invoke('backup:setAutoConfig', payload),
+      skipAutoSetup: () => invoke('backup:skipAutoSetup'),
       create: () => invoke('backup:create'),
+      createExternal: (payload) => invoke('backup:createExternal', payload),
       list: () => invoke('backup:list'),
-      restore: (fp) => invoke('backup:restore', fp),
+      restore: (payload) => invoke('backup:restore', payload),
       openFolder: () => invoke('backup:openFolder'),
-      selectFile: () => invoke('backup:selectFile')
+      selectFile: () => invoke('backup:selectFile'),
+      onAlertsUpdated: () => () => {}
+    },
+    security: {
+      getStatus: () => invoke('security:getStatus'),
+      getInitialRecoveryKey: () => invoke('security:getInitialRecoveryKey'),
+      revealRecoveryKey: (adminPassword) => invoke('security:revealRecoveryKey', { adminPassword }),
+      acknowledgeRecoveryKey: () => invoke('security:acknowledgeRecoveryKey'),
+      verifyAuditLog: () => invoke('security:verifyAuditLog'),
+      finishFirstRunSetup: () => invoke('security:finishFirstRunSetup')
     },
     settings: {
       getAll: () => invoke('settings:getAll'),

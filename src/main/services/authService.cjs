@@ -1,6 +1,7 @@
 const crypto = require('crypto')
 const dbHelper = require('../../database/db.cjs')
 const permissions = require('../../shared/permissions.cjs')
+const { logAudit } = require('../utils/auditUtils.cjs')
 
 const MIN_PASSWORD_LENGTH = 8
 const MAX_FAILED_LOGINS = 5
@@ -184,11 +185,13 @@ const setupAdmin = (payload = {}) => {
     )
 
     const newUserId = Number(result.lastInsertRowid)
-    dbHelper.runSql(
-      `INSERT INTO audit_log (user_id, action, entity_type, entity_id, details_json)
-       VALUES (?, 'setup_owner', 'users', ?, ?)`,
-      [newUserId, String(newUserId), JSON.stringify({ username: cleanUsername, role: 'admin_owner' })]
-    )
+    logAudit({
+      userId: newUserId,
+      action: 'setup_owner',
+      entityType: 'users',
+      entityId: String(newUserId),
+      details: { username: cleanUsername, role: 'admin_owner' }
+    })
 
     const adminUser = {
       id: newUserId,
@@ -215,15 +218,13 @@ const recordFailedLogin = (lowerUsername, matchedUser) => {
   if (next.count >= MAX_FAILED_LOGINS) {
     next.lockedUntil = now + LOGIN_LOCK_MS
     try {
-      dbHelper.runSql(
-        `INSERT INTO audit_log (user_id, action, entity_type, entity_id, details_json)
-         VALUES (?, 'login_locked', 'users', ?, ?)`,
-        [
-          matchedUser ? matchedUser.id : null,
-          matchedUser ? String(matchedUser.id) : lowerUsername,
-          JSON.stringify({ username: lowerUsername, attempts: next.count, lockSeconds: 60 })
-        ]
-      )
+      logAudit({
+        userId: matchedUser ? matchedUser.id : null,
+        action: 'login_locked',
+        entityType: 'users',
+        entityId: matchedUser ? String(matchedUser.id) : lowerUsername,
+        details: { username: lowerUsername, attempts: next.count, lockSeconds: 60 }
+      })
     } catch (_) {}
   }
 
@@ -271,11 +272,13 @@ const login = (credentials = {}) => {
   loginAttempts.delete(lowerUsername)
 
   // Update audit log
-  dbHelper.runSql(
-    `INSERT INTO audit_log (user_id, action, entity_type, entity_id, details_json)
-     VALUES (?, 'login', 'users', ?, ?)`,
-    [user.id, String(user.id), JSON.stringify({ username: user.username, role: user.role })]
-  )
+  logAudit({
+    userId: user.id,
+    action: 'login',
+    entityType: 'users',
+    entityId: String(user.id),
+    details: { username: user.username, role: user.role }
+  })
 
   const sessionUser = {
     id: user.id,
@@ -294,11 +297,13 @@ const recordLogoutAudit = (userId) => {
   try {
     const existing = dbHelper.queryOne('SELECT id, username, role FROM users WHERE id = ?', [numericId])
     if (existing) {
-      dbHelper.runSql(
-        `INSERT INTO audit_log (user_id, action, entity_type, entity_id, details_json)
-         VALUES (?, 'logout', 'users', ?, ?)`,
-        [existing.id, String(existing.id), JSON.stringify({ username: existing.username, role: existing.role })]
-      )
+      logAudit({
+        userId: existing.id,
+        action: 'logout',
+        entityType: 'users',
+        entityId: String(existing.id),
+        details: { username: existing.username, role: existing.role }
+      })
     }
   } catch (_) {}
 }
@@ -351,11 +356,13 @@ const createUser = (payload = {}, callerContext) => {
   )
 
   const createdId = Number(result.lastInsertRowid)
-  dbHelper.runSql(
-    `INSERT INTO audit_log (user_id, action, entity_type, entity_id, details_json)
-     VALUES (?, 'create_user', 'users', ?, ?)`,
-    [caller.id, String(createdId), JSON.stringify({ username: cleanUsername, role })]
-  )
+  logAudit({
+    userId: caller.id,
+    action: 'create_user',
+    entityType: 'users',
+    entityId: String(createdId),
+    details: { username: cleanUsername, role }
+  })
 
   return {
     id: createdId,
@@ -464,19 +471,17 @@ const updateUser = (id, data = {}, callerContext) => {
       }
     }
 
-    dbHelper.runSql(
-      `INSERT INTO audit_log (user_id, action, entity_type, entity_id, details_json)
-       VALUES (?, 'update_user', 'users', ?, ?)`,
-      [
-        caller.id,
-        String(targetId),
-        JSON.stringify({
-          displayName: nextDisplayName,
-          role: nextRole,
-          isActive: nextIsActive
-        })
-      ]
-    )
+    logAudit({
+      userId: caller.id,
+      action: 'update_user',
+      entityType: 'users',
+      entityId: String(targetId),
+      details: {
+        displayName: nextDisplayName,
+        role: nextRole,
+        isActive: nextIsActive
+      }
+    })
 
     return dbHelper.queryOne(
       `SELECT id, username, display_name AS displayName, role, is_active AS isActive
@@ -532,17 +537,83 @@ const changePassword = (id, newPassword, options = {}) => {
     [passwordHash, targetId]
   )
 
-  dbHelper.runSql(
-    `INSERT INTO audit_log (user_id, action, entity_type, entity_id, details_json)
-     VALUES (?, 'change_password', 'users', ?, ?)`,
-    [
-      caller.id,
-      String(targetId),
-      JSON.stringify({ targetUserId: targetId, selfService: isSelfTarget && !isAdminCaller })
-    ]
-  )
+  logAudit({
+    userId: caller.id,
+    action: 'change_password',
+    entityType: 'users',
+    entityId: String(targetId),
+    details: { targetUserId: targetId, selfService: isSelfTarget && !isAdminCaller }
+  })
 
   return { success: true }
+}
+
+/**
+ * Step-up password verification for screen unlock or high-risk admin operations.
+ * Shares login throttling to block brute-force guessing against active sessions.
+ */
+const verifyUserPassword = (userId, password, { purpose = 'step_up' } = {}) => {
+  const numericId = Number(userId)
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw new Error('Authentication required. Please sign in.')
+  }
+  if (typeof password !== 'string' || !password) {
+    throw new Error('Password confirmation is required.')
+  }
+
+  const user = dbHelper.queryOne(
+    `SELECT id, username, display_name AS displayName, role, is_active AS isActive, password_hash AS passwordHash
+     FROM users WHERE id = ?`,
+    [numericId]
+  )
+  if (!user) {
+    throw new Error('User account no longer exists.')
+  }
+  if (Number(user.isActive) !== 1) {
+    throw new Error('Account is inactive.')
+  }
+
+  const lowerUsername = String(user.username).toLowerCase()
+  const attempt = loginAttempts.get(lowerUsername)
+  const now = Date.now()
+  if (attempt && attempt.lockedUntil && now < attempt.lockedUntil) {
+    const remainingSec = Math.max(1, Math.ceil((attempt.lockedUntil - now) / 1000))
+    throw new Error(`Too many failed password attempts. Please try again in ${remainingSec} seconds.`)
+  }
+  if (attempt && attempt.lockedUntil && now >= attempt.lockedUntil) {
+    loginAttempts.delete(lowerUsername)
+  }
+
+  if (!verifyPassword(password, user.passwordHash)) {
+    recordFailedLogin(lowerUsername, user)
+    try {
+      logAudit({
+        userId: user.id,
+        action: 'step_up_auth_failed',
+        entityType: 'users',
+        entityId: String(user.id),
+        details: { purpose }
+      })
+    } catch (_) {}
+    throw new Error('Incorrect password. Verification failed.')
+  }
+
+  loginAttempts.delete(lowerUsername)
+  return {
+    id: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    role: user.role,
+    isActive: Number(user.isActive)
+  }
+}
+
+const verifyAdminPassword = (callerUserId, password, { purpose = 'admin_step_up' } = {}) => {
+  const verified = verifyUserPassword(callerUserId, password, { purpose })
+  if (verified.role !== 'admin_owner') {
+    throw new Error('Access denied: Administrator privileges are required.')
+  }
+  return verified
 }
 
 module.exports = {
@@ -564,6 +635,8 @@ module.exports = {
   createUser,
   updateUser,
   changePassword,
+  verifyUserPassword,
+  verifyAdminPassword,
   hashPassword,
   verifyPassword,
   resetLoginThrottle

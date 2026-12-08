@@ -13,6 +13,11 @@ const required = [
   'src/shared/permissions.cjs',
   'src/main/main.cjs',
   'src/main/ipc/access.cjs',
+  'src/main/ipc/security.ipc.cjs',
+  'src/main/services/keyManager.cjs',
+  'src/main/services/obakFormat.cjs',
+  'src/main/services/storageInspector.cjs',
+  'src/main/services/backupScheduler.cjs',
   'src/preload/preload.cjs',
   'dist/index.html'
 ]

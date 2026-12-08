@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { canAccessModule, getDefaultTabForRole } from './utils/permissions'
 import { Sidebar } from './components/Sidebar'
 import { Topbar } from './components/Topbar'
+import { LockScreenModal } from './components/LockScreenModal'
 import { FirstRunSetup } from './pages/FirstRunSetup'
 import { Login } from './pages/Login'
 import { Dashboard } from './pages/Dashboard'
@@ -19,8 +20,15 @@ export default function App() {
   const [isFirstRun, setIsFirstRun] = useState(null)
   const [currentUser, setCurrentUser] = useState(null)
   const [activeTab, setActiveTab] = useState('dashboard')
-  // Browser Dev Mode fallback flag when Electron preload bridge is unavailable
-  const [isDesktopEnvironment, setIsDesktopEnvironment] = useState(true)
+  const [isLocked, setIsLocked] = useState(false)
+
+  // Security & backup alert banner state
+  const [backupAlerts, setBackupAlerts] = useState(null)
+  const [alertsOpen, setAlertsOpen] = useState(false)
+  const [idleLockMinutes, setIdleLockMinutes] = useState(15)
+  const [settingsFocusSection, setSettingsFocusSection] = useState(null)
+  const autoExpandedSessionRef = useRef(false)
+  const lastActivityRef = useRef(Date.now())
 
   // Cross-screen contextual state
   const [jobCardPrefill, setJobCardPrefill] = useState(null)
@@ -30,13 +38,6 @@ export default function App() {
   const [appointmentModalTrigger, setAppointmentModalTrigger] = useState(0)
 
   const checkInitialStatus = async () => {
-    // Unified App shell combines Browser Dev Mode window.omega?.auth guard,
-    // Suppliers tab routing, and inventoryPrefillReceive state cleanup.
-    if (!window.omega || !window.omega.auth) {
-      setIsDesktopEnvironment(false)
-      setIsFirstRun(false)
-      return
-    }
     try {
       const firstRun = await window.omega.auth.isFirstRun()
       setIsFirstRun(firstRun)
@@ -50,6 +51,90 @@ export default function App() {
     checkInitialStatus()
   }, [])
 
+  const refreshAlertsAndSecurityConfig = useCallback(async () => {
+    if (!currentUser) return
+    try {
+      if (window.omega?.backup?.getAlerts) {
+        const alertData = await window.omega.backup.getAlerts()
+        setBackupAlerts(alertData)
+        if (
+          currentUser.role === 'admin_owner' &&
+          alertData?.criticalCount > 0 &&
+          !autoExpandedSessionRef.current
+        ) {
+          autoExpandedSessionRef.current = true
+          setAlertsOpen(true)
+        }
+      }
+      if (window.omega?.settings?.get) {
+        const rawMins = await window.omega.settings.get('idle_lock_minutes')
+        const parsed = Number(rawMins)
+        setIdleLockMinutes(Number.isFinite(parsed) && parsed >= 0 ? parsed : 15)
+      }
+    } catch (err) {
+      if (String(err?.message || '').includes('SESSION_LOCKED')) {
+        setIsLocked(true)
+      }
+    }
+  }, [currentUser])
+
+  useEffect(() => {
+    if (!currentUser) {
+      setBackupAlerts(null)
+      setAlertsOpen(false)
+      setIsLocked(false)
+      autoExpandedSessionRef.current = false
+      return
+    }
+
+    refreshAlertsAndSecurityConfig()
+
+    let unsubscribe = null
+    if (window.omega?.backup?.onAlertsUpdated) {
+      unsubscribe = window.omega.backup.onAlertsUpdated(() => {
+        refreshAlertsAndSecurityConfig()
+      })
+    }
+
+    const periodicRefresh = setInterval(refreshAlertsAndSecurityConfig, 15 * 60 * 1000)
+
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe()
+      clearInterval(periodicRefresh)
+    }
+  }, [currentUser?.id, currentUser?.role, refreshAlertsAndSecurityConfig])
+
+  // Idle auto-lock tracker
+  useEffect(() => {
+    if (!currentUser || isLocked || !idleLockMinutes || idleLockMinutes <= 0) return
+
+    lastActivityRef.current = Date.now()
+    const markActivity = () => {
+      lastActivityRef.current = Date.now()
+    }
+
+    const events = ['mousemove', 'keydown', 'mousedown', 'touchstart', 'scroll']
+    events.forEach((evt) => window.addEventListener(evt, markActivity, { passive: true }))
+
+    const timeoutMs = idleLockMinutes * 60 * 1000
+    const checker = setInterval(async () => {
+      if (Date.now() - lastActivityRef.current >= timeoutMs) {
+        try {
+          if (window.omega?.auth?.lockSession) {
+            await window.omega.auth.lockSession()
+          }
+          setIsLocked(true)
+          setAlertsOpen(false)
+        } catch (_) {}
+      }
+    }, 10000)
+
+    return () => {
+      events.forEach((evt) => window.removeEventListener(evt, markActivity))
+      clearInterval(checker)
+    }
+  }, [currentUser, isLocked, idleLockMinutes])
+
   const userRole = currentUser?.role || ''
 
   // Fallback if current activeTab is unauthorized for the logged-in user
@@ -59,6 +144,18 @@ export default function App() {
     }
   }, [currentUser, activeTab])
 
+  const handleLockScreen = async () => {
+    try {
+      if (window.omega?.auth?.lockSession) {
+        await window.omega.auth.lockSession()
+      }
+      setAlertsOpen(false)
+      setIsLocked(true)
+    } catch (err) {
+      console.error('Failed to lock screen:', err)
+    }
+  }
+
   const handleLogout = async () => {
     try {
       if (window.omega?.auth?.logout) {
@@ -67,6 +164,7 @@ export default function App() {
     } catch (err) {
       console.error('Failed to logout:', err)
     } finally {
+      setIsLocked(false)
       setCurrentUser(null)
       setActiveTab('dashboard')
       setSelectedJobId(null)
@@ -143,7 +241,9 @@ export default function App() {
     return (
       <Login
         onLoginSuccess={(user) => {
+          autoExpandedSessionRef.current = false
           setCurrentUser(user)
+          setIsLocked(Boolean(user?.locked))
           setActiveTab(getDefaultTabForRole(user?.role))
         }}
       />
@@ -178,7 +278,7 @@ export default function App() {
       case 'customers': return 'Owner records, registered vehicles, and service history'
       case 'invoices': return 'Itemized bills, partial/full payments, and printable service windshield stickers'
       case 'reports': return 'Daily revenue, FIFO parts COGS, expenses, and net profit analytics'
-      case 'settings': return 'Workshop configuration, local database backups, disaster recovery, and staff accounts'
+      case 'settings': return 'Workshop configuration, encrypted backups, disaster recovery, and staff security'
       default: return ''
     }
   }
@@ -192,8 +292,6 @@ export default function App() {
           setSelectedJobId(null)
           setSelectedInvoiceId(null)
           setJobCardPrefill(null)
-          // Clear any pending Receive Stock prefill when navigating via sidebar
-          setInventoryPrefillReceive(null)
         }}
         currentUser={currentUser}
         onLogout={handleLogout}
@@ -206,6 +304,16 @@ export default function App() {
           onQuickAction={handleQuickAction}
           currentUser={currentUser}
           activeTab={activeTab}
+          backupAlerts={backupAlerts}
+          alertsOpen={alertsOpen}
+          onToggleAlerts={() => setAlertsOpen((v) => !v)}
+          onCloseAlerts={() => setAlertsOpen(false)}
+          onRefreshAlerts={refreshAlertsAndSecurityConfig}
+          onNavigateToSecuritySection={(sectionId) => {
+            setSettingsFocusSection(sectionId || 'auto-backup')
+            setActiveTab('settings')
+          }}
+          onLockScreen={handleLockScreen}
         />
 
         {!canAccessModule(userRole, activeTab) ? (
@@ -280,7 +388,6 @@ export default function App() {
                   setSelectedJobId(jId)
                   setActiveTab('jobcards')
                 }}
-                currentUser={currentUser}
               />
             )}
 
@@ -288,7 +395,6 @@ export default function App() {
               <Invoices
                 initialSelectedInvoiceId={selectedInvoiceId}
                 onSelectInvoiceId={setSelectedInvoiceId}
-                currentUser={currentUser}
               />
             )}
 
@@ -299,8 +405,12 @@ export default function App() {
             {activeTab === 'settings' && (
               <Settings
                 currentUser={currentUser}
+                focusSection={settingsFocusSection}
+                onFocusHandled={() => setSettingsFocusSection(null)}
+                onSecurityStateChanged={refreshAlertsAndSecurityConfig}
                 onDatabaseRestored={() => {
                   checkInitialStatus()
+                  refreshAlertsAndSecurityConfig()
                   setActiveTab('dashboard')
                 }}
               />
@@ -308,6 +418,18 @@ export default function App() {
           </>
         )}
       </main>
+
+      {isLocked && (
+        <LockScreenModal
+          user={currentUser}
+          onUnlocked={() => {
+            lastActivityRef.current = Date.now()
+            setIsLocked(false)
+            refreshAlertsAndSecurityConfig()
+          }}
+          onLogout={handleLogout}
+        />
+      )}
     </div>
   )
 }

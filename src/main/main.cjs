@@ -5,6 +5,8 @@ const { registerAllIpc } = require('./ipc/index.cjs')
 const authIpc = require('./ipc/auth.ipc.cjs')
 const settingsService = require('./services/settingsService.cjs')
 const backupService = require('./services/backupService.cjs')
+const backupScheduler = require('./services/backupScheduler.cjs')
+const { notifyAlertsUpdated } = require('./ipc/backup.ipc.cjs')
 const logger = require('./utils/logger.cjs')
 
 let mainWindow = null
@@ -125,6 +127,7 @@ if (!gotSingleInstanceLock) {
     dbHelper.initDb()
     registerBootstrapIpc()
     registerAllIpc()
+    backupScheduler.startScheduler(() => notifyAlertsUpdated())
     createWindow()
 
     app.on('activate', () => {
@@ -134,11 +137,14 @@ if (!gotSingleInstanceLock) {
 }
 
 app.on('window-all-closed', () => {
+  backupScheduler.stopScheduler()
   authIpc.clearAllSessions()
   try {
     const autoBackup = settingsService.get('auto_backup_on_exit')
     if (autoBackup === 'true' || autoBackup === true) {
-      backupService.createBackup()
+      backupService.createBackup({
+        type: backupService.getAutoBackupDir() ? 'auto' : 'manual'
+      })
     }
   } catch (_) {}
 

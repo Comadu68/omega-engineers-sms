@@ -10,7 +10,10 @@ const TEST_SUITES = [
   'tests/appointments-fifo-billing.test.cjs',
   'tests/reports-validation.test.cjs',
   'tests/payments-integrity.test.cjs',
-  'tests/ipc-authorization.test.cjs'
+  'tests/ipc-authorization.test.cjs',
+  'tests/db-encryption-recovery.test.cjs',
+  'tests/storage-backup-alerts.test.cjs',
+  'tests/audit-chain-stepup-lock.test.cjs'
 ]
 
 const rootDir = path.join(__dirname, '..')
