@@ -221,12 +221,12 @@ export const FirstRunSetup = ({ onSetupComplete }) => {
             Step {step} of 2
           </div>
           <h2 style={{ margin: '0 0 6px 0', fontSize: '20px', color: 'var(--text-main)' }}>
-            {step === 1 ? 'Initial System Setup' : 'Database Encryption & Auto-Backup Setup'}
+            {step === 1 ? 'Initial System Setup' : 'Backup & Recovery Key Setup'}
           </h2>
           <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-muted)' }}>
             {step === 1
-              ? 'Create your primary Owner / Administrator account to initialize Omega Engineers Service Station.'
-              : 'Save your Recovery Key and select a folder where backups will run automatically every 24 hours.'}
+              ? 'Create your Administrator account to get started.'
+              : 'Save your Recovery Key and pick a folder for daily auto backups.'}
           </p>
         </div>
 
@@ -325,10 +325,10 @@ export const FirstRunSetup = ({ onSetupComplete }) => {
             {recoveryKey && (
               <div style={{ background: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: '10px', padding: '14px', marginBottom: '18px' }}>
                 <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', marginBottom: '4px' }}>
-                  1. Encrypted Database Recovery Key
+                  1. Recovery Key
                 </div>
                 <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: '#475569' }}>
-                  Your database is encrypted. Save or download this key so backups can be restored if this computer fails or Windows is reinstalled.
+                  Save this key outside this PC. You will need it to restore backups on another computer.
                 </p>
                 <div
                   style={{
@@ -374,7 +374,7 @@ export const FirstRunSetup = ({ onSetupComplete }) => {
                     onChange={(e) => setRecoveryAck(e.target.checked)}
                     style={{ width: '15px', height: '15px' }}
                   />
-                  <span>I have stored this Recovery Key safely outside this PC</span>
+                  <span>I saved this Recovery Key in a safe place</span>
                 </label>
               </div>
             )}
@@ -382,10 +382,10 @@ export const FirstRunSetup = ({ onSetupComplete }) => {
             {/* 24-Hour Auto Backup Picker */}
             <div style={{ background: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: '10px', padding: '14px', marginBottom: '18px' }}>
               <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', marginBottom: '4px' }}>
-                2. 24-Hour Automatic Backup Folder
+                2. Daily Auto Backup Folder
               </div>
               <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: '#475569' }}>
-                Choose a destination folder (ideally on a separate physical drive). The system will automatically back up every 24 hours.
+                Pick a backup folder (a separate drive is safer). Backups run automatically every 24 hours.
               </p>
 
               <div style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
@@ -450,7 +450,7 @@ export const FirstRunSetup = ({ onSetupComplete }) => {
                         onChange={(e) => setSameDiskAck(e.target.checked)}
                         style={{ marginTop: '2px' }}
                       />
-                      <span>I understand the hardware risk and want to use this drive anyway.</span>
+                      <span>I understand the risk — use this folder anyway.</span>
                     </label>
                   )}
                 </div>

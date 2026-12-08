@@ -68,10 +68,10 @@ export const LockScreenModal = ({ user, onUnlocked, onLogout }) => {
             <Lock size={26} color="#FFFFFF" />
           </div>
           <h2 style={{ margin: '0 0 4px 0', fontSize: '20px', color: 'var(--text-main)' }}>
-            Terminal Locked
+            Screen Locked
           </h2>
           <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-muted)' }}>
-            Session locked for security. Verify your password to resume work.
+            Enter your password to unlock and continue.
           </p>
         </div>
 

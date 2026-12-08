@@ -758,30 +758,30 @@ const getBackupStatus = async ({ isAdmin = false, nowMs = Date.now() } = {}) => 
     alerts.push({
       id: 'AUTO_BACKUP_NOT_CONFIGURED',
       severity: 'critical',
-      title: autoSkipped ? 'Auto Backup Was Skipped' : 'Auto Backup Not Configured',
+      title: autoSkipped ? 'Auto Backup Skipped' : 'No Backup Folder Found',
       message: isAdmin
-        ? 'No 24-hour automatic backup folder has been selected yet. Choose a backup location to protect workshop data.'
-        : '24-hour automatic database backups are not configured. Please notify your Administrator.',
+        ? 'No backup folder found. Choose one to prevent data loss.'
+        : 'Daily auto backup is not set up. Please tell the Administrator.',
       targetSection: 'auto-backup'
     })
   } else if (lastAutoError) {
     alerts.push({
       id: 'AUTO_BACKUP_FAILED',
       severity: 'critical',
-      title: 'Last Automatic Backup Failed',
+      title: 'Auto Backup Failed',
       message: isAdmin
-        ? `Automatic 24h backup failed: ${lastAutoError}`
-        : 'The latest scheduled automatic backup failed. Please notify your Administrator.',
+        ? `Auto backup failed: ${lastAutoError}`
+        : 'Daily auto backup failed. Please tell the Administrator.',
       targetSection: 'auto-backup'
     })
   } else if (autoOverdue) {
     alerts.push({
       id: 'AUTO_BACKUP_OVERDUE',
       severity: 'critical',
-      title: '24-Hour Auto Backup Overdue',
+      title: 'Daily Backup Overdue',
       message: isAdmin
-        ? 'More than 26 hours have passed since the last successful auto-backup.'
-        : 'Automatic database backup is overdue. Please notify your Administrator.',
+        ? 'Over 26 hours since the last auto backup.'
+        : 'Daily backup is overdue. Please tell the Administrator.',
       targetSection: 'auto-backup'
     })
   }
@@ -790,12 +790,12 @@ const getBackupStatus = async ({ isAdmin = false, nowMs = Date.now() } = {}) => 
     alerts.push({
       id: 'WEEKLY_EXTERNAL_BACKUP_OVERDUE',
       severity: 'critical',
-      title: 'Weekly External Drive Backup Due',
+      title: 'Weekly USB Backup Due',
       message: isAdmin
         ? lastExternalAt
-          ? `Last external USB backup was ${daysSinceExternal} days ago. Connect an external drive and create a backup.`
-          : `System has run for ${daysSinceExternal} days with no external USB drive backup yet.`
-        : `Weekly external USB drive backup is overdue (${daysSinceExternal} days). Please remind your Administrator to back up to a USB drive.`,
+          ? `Last USB backup was ${daysSinceExternal} days ago. Plug in a USB drive and back up now.`
+          : `No USB drive backup yet (${daysSinceExternal} days). Plug in a USB drive to back up.`
+        : `Weekly USB backup is ${daysSinceExternal} days overdue. Remind the Administrator.`,
       targetSection: 'external-backup'
     })
   }
@@ -804,9 +804,9 @@ const getBackupStatus = async ({ isAdmin = false, nowMs = Date.now() } = {}) => 
     alerts.push({
       id: 'RECOVERY_KEY_UNCONFIRMED',
       severity: 'critical',
-      title: 'Save Your Database Recovery Key',
+      title: 'Save Recovery Key',
       message:
-        'Your database is encrypted. Confirm and store your Recovery Key safely so backups can be restored if this PC fails.',
+        'Save your Recovery Key so you can restore backups on another PC.',
       targetSection: 'security-encryption'
     })
   }
@@ -815,8 +815,8 @@ const getBackupStatus = async ({ isAdmin = false, nowMs = Date.now() } = {}) => 
     alerts.push({
       id: 'AUDIT_CHAIN_BROKEN',
       severity: 'critical',
-      title: 'Audit Trail Integrity Warning',
-      message: auditChain.reason || 'A tamper-evident audit log verification check failed.',
+      title: 'Audit Log Check Failed',
+      message: auditChain.reason || 'Some audit log entries could not be verified.',
       targetSection: 'audit-log'
     })
   }

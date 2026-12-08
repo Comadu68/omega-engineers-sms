@@ -99,7 +99,7 @@ export const StepUpAuthModal = ({
             <span>Unencrypted Legacy .db Backup</span>
           </div>
           <p style={{ margin: '0 0 8px 0' }}>
-            This file uses the older unencrypted SQLite format without a cryptographic checksum. Upon restore, it will automatically be encrypted with this installation&apos;s security key.
+            This is an older unencrypted .db backup file. Restoring it will lock it with database protection on this PC.
           </p>
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer', fontWeight: 600 }}>
             <input
@@ -108,7 +108,7 @@ export const StepUpAuthModal = ({
               onChange={(e) => setAllowLegacyPlaintext(e.target.checked)}
               style={{ marginTop: '2px' }}
             />
-            <span>I understand and want to restore and encrypt this legacy backup file.</span>
+            <span>I understand, restore this old backup file anyway.</span>
           </label>
         </div>
       )}

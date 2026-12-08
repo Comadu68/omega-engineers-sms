@@ -278,7 +278,7 @@ export default function App() {
       case 'customers': return 'Owner records, registered vehicles, and service history'
       case 'invoices': return 'Itemized bills, partial/full payments, and printable service windshield stickers'
       case 'reports': return 'Daily revenue, FIFO parts COGS, expenses, and net profit analytics'
-      case 'settings': return 'Workshop configuration, encrypted backups, disaster recovery, and staff security'
+      case 'settings': return 'Workshop settings, backups, staff accounts, and security'
       default: return ''
     }
   }

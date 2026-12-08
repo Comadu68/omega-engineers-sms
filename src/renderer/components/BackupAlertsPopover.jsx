@@ -2,12 +2,12 @@ import React from 'react'
 import { ShieldAlert, AlertTriangle, ArrowRight, RefreshCw, X, Info } from 'lucide-react'
 
 const ACTION_LABELS = {
-  AUTO_BACKUP_NOT_CONFIGURED: 'Configure Auto-Backup',
-  AUTO_BACKUP_FAILED: 'Inspect Auto-Backup',
-  AUTO_BACKUP_OVERDUE: 'Run Backup Now',
-  WEEKLY_EXTERNAL_BACKUP_OVERDUE: 'Back Up to USB Drive',
-  RECOVERY_KEY_UNCONFIRMED: 'Save Recovery Key',
-  AUDIT_CHAIN_BROKEN: 'Inspect Audit Log'
+  AUTO_BACKUP_NOT_CONFIGURED: 'Set Folder',
+  AUTO_BACKUP_FAILED: 'Fix Backup',
+  AUTO_BACKUP_OVERDUE: 'Back Up Now',
+  WEEKLY_EXTERNAL_BACKUP_OVERDUE: 'Back Up to USB',
+  RECOVERY_KEY_UNCONFIRMED: 'Save Key',
+  AUDIT_CHAIN_BROKEN: 'View Log'
 }
 
 export const BackupAlertsPopover = ({
@@ -45,7 +45,7 @@ export const BackupAlertsPopover = ({
         }}
       >
         <ShieldAlert size={14} color="#DC2626" />
-        <span>Backup / Security Alert</span>
+        <span>Backup Warnings</span>
         <span
           style={{
             display: 'inline-flex',
@@ -93,7 +93,7 @@ export const BackupAlertsPopover = ({
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '7px', color: '#991B1B', fontWeight: 800, fontSize: '13px' }}>
               <ShieldAlert size={16} color="#DC2626" />
-              <span>Security &amp; Backup Warnings ({criticalCount})</span>
+              <span>Warnings ({criticalCount})</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               {onRefresh && (
@@ -171,7 +171,7 @@ export const BackupAlertsPopover = ({
                 ) : (
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11px', fontWeight: 600, color: '#991B1B', background: '#FEE2E2', padding: '3px 8px', borderRadius: '6px' }}>
                     <Info size={12} />
-                    <span>Please notify your Administrator</span>
+                    <span>Tell your Administrator</span>
                   </div>
                 )}
               </div>

@@ -534,7 +534,7 @@ export const Settings = ({
           </h2>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
             {isAdmin
-              ? 'Service station configuration, encrypted database security, automated backups, and audit log verification.'
+              ? 'Workshop settings, backups, staff accounts, and security log.'
               : 'View your account details and update your login password.'}
           </div>
         </div>
@@ -688,38 +688,38 @@ export const Settings = ({
               </form>
             </div>
 
-            {/* Database Encryption & Recovery Key */}
+            {/* Database Protection & Recovery Key */}
             <div className="card" id="settings-security-encryption">
               <div className="card-header">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <ShieldCheck size={18} color="var(--success-text)" />
-                  <h3 className="card-title">Database At-Rest Encryption &amp; Recovery Key</h3>
+                  <h3 className="card-title">Database Protection &amp; Recovery Key</h3>
                 </div>
-                <Badge status="available" text="ChaCha20-Poly1305 Active" />
+                <Badge status="available" text="Database Protected" />
               </div>
 
               <p style={{ margin: '0 0 12px 0', fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
-                Your local SQLite database and <code>.obak</code> snapshots are encrypted on disk using a hardware-bound Windows DPAPI keystore and verified via SHA-256 checksums.
+                Your database and backup files are locked with encryption so they cannot be opened or edited directly on this PC.
               </p>
 
               {backupStatus?.keyStatus?.initialized && !backupStatus.keyStatus.recoveryKeyAcknowledged ? (
                 <div style={{ background: '#FEF2F2', border: '1px solid #FCA5A5', color: '#991B1B', padding: '10px 12px', borderRadius: '8px', fontSize: '12px', marginBottom: '12px' }}>
                   <div style={{ fontWeight: 700, marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <ShieldAlert size={14} color="#DC2626" />
-                    <span>Action Required: Confirm Your Recovery Key</span>
+                    <span>Save Your Recovery Key</span>
                   </div>
                   <div style={{ marginBottom: '8px' }}>
-                    Save or print your offline Recovery Key so backups can be unlocked on a replacement PC.
+                    Keep a copy of your Recovery Key so you can restore backups on another PC.
                   </div>
                   <button type="button" className="btn btn-danger btn-sm" onClick={handleViewRecoveryKey}>
-                    View &amp; Confirm Recovery Key
+                    View &amp; Save Recovery Key
                   </button>
                 </div>
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
                   <div style={{ fontSize: '12px', color: 'var(--success-text)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                     <CheckCircle2 size={14} />
-                    <span>Recovery Key confirmed safely stored offline</span>
+                    <span>Recovery Key saved</span>
                   </div>
                   <button
                     type="button"
@@ -738,9 +738,9 @@ export const Settings = ({
             <div className="card" id="settings-auto-backup">
               <div className="card-header">
                 <div>
-                  <h3 className="card-title">Automated 24h Backups, External USB &amp; Disaster Recovery</h3>
+                  <h3 className="card-title">Backups &amp; Restore</h3>
                   <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                    Integrity-verified encrypted <code>.obak</code> snapshots
+                    Daily auto backups, weekly USB backups, and restore
                   </div>
                 </div>
               </div>
@@ -763,7 +763,7 @@ export const Settings = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
                   <div style={{ fontWeight: 700, fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                     <HardDrive size={15} color="var(--primary)" />
-                    <span>24-Hour Automatic Backup Location</span>
+                    <span>Daily Auto Backup Folder</span>
                   </div>
                   {backupStatus?.autoConfigured ? (
                     <Badge status="available" text={`Configured (Keep ${backupStatus.retentionCount})`} />
@@ -780,7 +780,7 @@ export const Settings = ({
                   <div style={{ background: '#FEF3C7', border: '1px solid #F59E0B', color: '#92400E', padding: '8px 10px', borderRadius: '6px', fontSize: '11px', marginBottom: '8px', display: 'flex', gap: '6px', alignItems: 'flex-start' }}>
                     <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '1px' }} />
                     <div>
-                      <strong>Single-Disk Notice:</strong> {backupStatus.autoDirInspection.warningMessage}
+                      <strong>Same-Disk Warning:</strong> {backupStatus.autoDirInspection.warningMessage}
                     </div>
                   </div>
                 )}
@@ -810,7 +810,7 @@ export const Settings = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
                   <div style={{ fontWeight: 700, fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                     <Usb size={15} color="var(--primary)" />
-                    <span>Weekly External USB Drive Backup</span>
+                    <span>Weekly USB Drive Backup</span>
                   </div>
                   {backupStatus?.weeklyOverdue ? (
                     <Badge status="cancelled" text={`Overdue (${backupStatus.daysSinceExternal}d)`} />
@@ -912,7 +912,7 @@ export const Settings = ({
 
               {backups.length === 0 ? (
                 <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '12px', padding: '12px', background: 'var(--bg-main)', borderRadius: '6px' }}>
-                  No backups created yet. Click &quot;Create Manual Backup Now&quot; to safeguard your data.
+                  No backups yet. Click &quot;Create Manual Backup Now&quot; to make your first backup.
                 </p>
               ) : (
                 <div style={{ maxHeight: '220px', overflowY: 'auto', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}>
@@ -932,7 +932,7 @@ export const Settings = ({
                           <td style={{ fontWeight: 600, fontSize: '11px' }}>
                             <div>{b.fileName}</div>
                             <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                              {b.format === 'obak' ? 'Encrypted .obak' : 'Legacy .db'}
+                              {b.format === 'obak' ? 'Protected (.obak)' : 'Old Format (.db)'}
                             </div>
                           </td>
                           <td style={{ fontSize: '11px', textTransform: 'capitalize' }}>{b.backupType || 'manual'}</td>
@@ -1058,7 +1058,7 @@ export const Settings = ({
                   onClick={handleVerifyAuditIntegrity}
                 >
                   <ShieldCheck size={13} />
-                  <span>Verify Chain Integrity</span>
+                  <span>Check Audit Integrity</span>
                 </button>
               </div>
 
@@ -1081,7 +1081,7 @@ export const Settings = ({
                   {auditVerification.valid ? <CheckCircle2 size={14} /> : <ShieldAlert size={14} />}
                   <span>
                     {auditVerification.valid
-                      ? `SHA-256 Chain Verified (${auditVerification.chainedRows} chained records, ${auditVerification.legacyUnchainedCount || 0} legacy)`
+                      ? `Audit Log Verified (${auditVerification.chainedRows} entries checked)`
                       : auditVerification.reason}
                   </span>
                 </div>
@@ -1226,7 +1226,7 @@ export const Settings = ({
           }
         >
           <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: 0 }}>
-            Store this Recovery Key outside this computer. It is required to restore an encrypted <code>.obak</code> backup onto a new PC or after reinstalling Windows.
+            Keep this key somewhere safe outside this PC. You will need it to restore a backup on another computer.
           </p>
           <div
             style={{

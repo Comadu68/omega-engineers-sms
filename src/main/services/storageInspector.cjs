@@ -234,31 +234,31 @@ const inspectBackupPath = async (targetPath, liveDbPath, options = {}) => {
     riskLevel = 'warn_network_drive'
     warningTitle = 'Network Folder Selected'
     warningMessage =
-      'This folder is on a network location. Scheduled backups may fail if the network share is disconnected or offline.'
+      'This folder is on a network drive. Auto backups may fail if the network goes offline.'
   } else if (isSameDriveAsDb) {
     riskLevel = 'warn_same_drive_c'
-    warningTitle = `Same Drive as Live Database (${driveLetter})`
+    warningTitle = `Same Drive as System (${driveLetter})`
     warningMessage =
-      `This backup folder is on ${driveLetter}, the same drive where Omega Service Station stores its live database. ` +
-      `If ${driveLetter} crashes or is wiped, both live data and backups will be lost. ` +
-      `If this PC only has a single drive you can still proceed, and rely on weekly external USB backups.`
+      `This folder is on ${driveLetter}, where your POS database is stored. ` +
+      `If ${driveLetter} fails, both your live data and backups will be lost. ` +
+      `You can still use it, or pick a different drive.`
   } else if (isSamePhysicalDiskAsDb) {
     riskLevel = 'warn_same_physical_disk'
     const modelSuffix = diskModel ? ` (${diskModel})` : ''
-    warningTitle = `Same Physical SSD/HDD as ${liveDbDriveLetter} (Disk #${diskIndex})`
+    warningTitle = `Same Physical Drive as ${liveDbDriveLetter} (Disk #${diskIndex})`
     warningMessage =
-      `${driveLetter} is another partition on the exact same physical drive${modelSuffix} as ${liveDbDriveLetter}. ` +
-      `If that SSD/HDD fails physically, both ${liveDbDriveLetter} and ${driveLetter} will be lost together. ` +
-      `You can still use ${driveLetter}, or pick a second physical / external drive for maximum safety.`
+      `${driveLetter} is on the same physical SSD/HDD${modelSuffix} as ${liveDbDriveLetter}. ` +
+      `If this drive fails, both ${liveDbDriveLetter} and ${driveLetter} will be lost. ` +
+      `You can still use ${driveLetter}, or pick a separate physical or USB drive.`
   } else if (isExternal) {
     riskLevel = 'safe_external'
   } else if (targetVol && diskIndex !== null && liveDbDiskIndex !== null && diskIndex !== liveDbDiskIndex) {
     riskLevel = 'safe_separate_disk'
   } else if (!driveLetter || !targetVol) {
     riskLevel = 'warn_unknown'
-    warningTitle = 'Unverified Storage Device'
+    warningTitle = 'Drive Not Detected'
     warningMessage =
-      'Could not verify the underlying physical disk for this path. Ensure it resides on a reliable drive separate from the live database if possible.'
+      'Could not check the physical drive for this folder. Use a separate drive if possible.'
   }
 
   const requiresAcknowledgement =
