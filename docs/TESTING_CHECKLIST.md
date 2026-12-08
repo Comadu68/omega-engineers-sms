@@ -33,8 +33,13 @@
 ## Backup
 - create backup
 - change data
-- restore backup
-- verify restored state
+- restore backup (by id or file)
+- verify restored state and forced re-login screen
+- verify failed restore (e.g., invalid `.db` file) leaves database usable
+
+## RBAC & Settings
+- verify non-admin can open Settings (view account, change own password) but cannot modify station settings or manage users
+- verify invalid `appointment_daily_capacity` (e.g., `'abc'`) or unknown setting keys are rejected
 
 ## UI
 At 1366×768:

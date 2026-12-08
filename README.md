@@ -73,7 +73,7 @@ This project delivers a **secure, offline, standalone desktop application** spec
 ### 5. Report Management & Data Security Module
 - Daily income, job volume, parts consumption, and technician productivity KPI metrics.
 - Export capabilities to standalone PDF and Excel sheets.
-- Local encrypted SQLite database backups for disaster recovery.
+- Local SQLite database backups (full database copies; protect the backup folder with OS permissions / BitLocker) for disaster recovery.
 
 ---
 

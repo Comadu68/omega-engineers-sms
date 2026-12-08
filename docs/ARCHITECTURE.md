@@ -50,3 +50,8 @@ User-visible backups:
 ```text
 Documents/Omega Engineers Backups/
 ```
+
+Note: Backups are full, unencrypted SQLite database copies. On Windows, the backup directory is restricted via OS permissions to the current user and `SYSTEM`; for at-rest encryption, enable BitLocker on the volume.
+
+RBAC & Permissions:
+- Single source of truth: `src/shared/permissions.data.json` (consumed by `src/shared/permissions.cjs` in main and `src/renderer/utils/permissions.js` in renderer), providing `canAccessModule` and `canPerformAction`.

@@ -1,0 +1,31 @@
+{
+  "modules": {
+    "dashboard": ["admin_owner", "receptionist_service_advisor", "mechanic", "inventory_billing"],
+    "jobcards": ["admin_owner", "receptionist_service_advisor", "mechanic", "inventory_billing"],
+    "appointments": ["admin_owner", "receptionist_service_advisor"],
+    "customers": ["admin_owner", "receptionist_service_advisor", "inventory_billing"],
+    "inventory": ["admin_owner", "inventory_billing"],
+    "suppliers": ["admin_owner", "inventory_billing"],
+    "mechanics": ["admin_owner", "receptionist_service_advisor", "mechanic"],
+    "invoices": ["admin_owner", "inventory_billing"],
+    "reports": ["admin_owner"],
+    "settings": ["admin_owner", "receptionist_service_advisor", "mechanic", "inventory_billing"]
+  },
+  "actions": {
+    "customers.create": ["admin_owner", "receptionist_service_advisor"],
+    "customers.edit": ["admin_owner", "receptionist_service_advisor"],
+    "vehicles.create": ["admin_owner", "receptionist_service_advisor"],
+    "jobs.create": ["admin_owner", "receptionist_service_advisor"],
+    "jobs.cancel": ["admin_owner", "receptionist_service_advisor"],
+    "jobs.assign": ["admin_owner", "receptionist_service_advisor"],
+    "jobs.edit_tasks": ["admin_owner", "receptionist_service_advisor", "mechanic"],
+    "jobs.view_cost": ["admin_owner", "receptionist_service_advisor", "inventory_billing"],
+    "invoices.generate": ["admin_owner", "inventory_billing"],
+    "invoices.void": ["admin_owner"],
+    "payments.record": ["admin_owner", "inventory_billing"],
+    "inventory.write": ["admin_owner", "inventory_billing"],
+    "mechanics.write": ["admin_owner", "receptionist_service_advisor"],
+    "settings.write": ["admin_owner"],
+    "backup.manage": ["admin_owner"]
+  }
+}

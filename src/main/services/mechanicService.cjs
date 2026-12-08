@@ -1,4 +1,5 @@
 const dbHelper = require('../../database/db.cjs')
+const { logAudit } = require('../utils/auditLog.cjs')
 
 const list = () => {
   const sql = `
@@ -49,7 +50,18 @@ const get = (id) => {
   }
 }
 
-const create = ({ name, phone = '', specialty = 'General Repair', availabilityStatus = 'available', userId = null }) => {
+const assertAssignable = (mechanicId) => {
+  const m = dbHelper.queryOne('SELECT id, is_active, availability_status FROM mechanics WHERE id = ?', [mechanicId])
+  if (!m) throw new Error('Mechanic not found.')
+  if (!m.is_active) throw new Error('Cannot assign an inactive mechanic.')
+  if (m.availability_status === 'off_duty') throw new Error('Cannot assign a mechanic who is off duty.')
+  return m
+}
+
+const create = (
+  { name, phone = '', specialty = 'General Repair', availabilityStatus = 'available', userId = null },
+  { callerUserId = null } = {}
+) => {
   if (!name) throw new Error('Mechanic name is required.')
 
   const result = dbHelper.runSql(
@@ -58,11 +70,19 @@ const create = ({ name, phone = '', specialty = 'General Repair', availabilitySt
     [name.trim(), phone.trim(), specialty.trim(), availabilityStatus, userId || null]
   )
 
-  return get(result.lastInsertRowid)
+  const created = get(result.lastInsertRowid)
+  logAudit({
+    userId: callerUserId,
+    action: 'create_mechanic',
+    entityType: 'mechanics',
+    entityId: created.id,
+    details: { name: created.name, specialty: created.specialty, availabilityStatus: created.availabilityStatus }
+  })
+  return created
 }
 
-const update = (id, { name, phone, specialty, availabilityStatus, isActive, userId }) => {
-  const existing = dbHelper.queryOne('SELECT id FROM mechanics WHERE id = ?', [id])
+const update = (id, { name, phone, specialty, availabilityStatus, isActive, userId }, { callerUserId = null } = {}) => {
+  const existing = dbHelper.queryOne('SELECT id, name, availability_status, is_active FROM mechanics WHERE id = ?', [id])
   if (!existing) throw new Error('Mechanic not found.')
 
   dbHelper.runSql(
@@ -86,24 +106,47 @@ const update = (id, { name, phone, specialty, availabilityStatus, isActive, user
     ]
   )
 
-  return get(id)
+  const updated = get(id)
+  logAudit({
+    userId: callerUserId,
+    action: 'update_mechanic',
+    entityType: 'mechanics',
+    entityId: id,
+    details: {
+      old: { name: existing.name, availabilityStatus: existing.availability_status, isActive: existing.is_active },
+      new: { name: updated.name, availabilityStatus: updated.availabilityStatus, isActive: updated.isActive }
+    }
+  })
+  return updated
 }
 
-const updateStatus = (id, availabilityStatus) => {
+const updateStatus = (id, availabilityStatus, { callerUserId = null } = {}) => {
   const valid = ['available', 'busy', 'off_duty']
   if (!valid.includes(availabilityStatus)) {
     throw new Error('Invalid availability status.')
   }
+  const existing = dbHelper.queryOne('SELECT id, availability_status FROM mechanics WHERE id = ?', [id])
+  if (!existing) throw new Error('Mechanic not found.')
+
   dbHelper.runSql(
     'UPDATE mechanics SET availability_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
     [availabilityStatus, id]
   )
+
+  logAudit({
+    userId: callerUserId,
+    action: 'update_mechanic_status',
+    entityType: 'mechanics',
+    entityId: id,
+    details: { oldStatus: existing.availability_status, newStatus: availabilityStatus }
+  })
   return get(id)
 }
 
 module.exports = {
   list,
   get,
+  assertAssignable,
   create,
   update,
   updateStatus

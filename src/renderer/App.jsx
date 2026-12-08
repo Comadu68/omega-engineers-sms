@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { canAccessModule, getDefaultTabForRole } from './utils/permissions'
 import { Sidebar } from './components/Sidebar'
 import { Topbar } from './components/Topbar'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { FirstRunSetup } from './pages/FirstRunSetup'
 import { Login } from './pages/Login'
 import { Dashboard } from './pages/Dashboard'
@@ -198,7 +199,7 @@ export default function App() {
             </p>
           </div>
         ) : (
-          <>
+          <ErrorBoundary key={activeTab}>
             {activeTab === 'dashboard' && (
               <Dashboard
                 onNavigate={handleNavigate}
@@ -274,7 +275,7 @@ export default function App() {
                 }}
               />
             )}
-          </>
+          </ErrorBoundary>
         )}
       </main>
     </div>

@@ -1,4 +1,5 @@
 const dbHelper = require('../../database/db.cjs')
+const { logAudit } = require('../utils/auditLog.cjs')
 
 const DEFAULT_SETTINGS = {
   station_name: 'Omega Engineers Service Station',
@@ -10,6 +11,76 @@ const DEFAULT_SETTINGS = {
   inventory_cost_method: 'FIFO',
   auto_backup_on_exit: 'false',
   tax_rate_percent: '0'
+}
+
+const SETTING_SCHEMA = {
+  station_name:               { type: 'string', max: 120, required: true },
+  company_name:               { type: 'string', max: 120 },
+  station_address:            { type: 'string', max: 250 },
+  station_phone:              { type: 'string', max: 30 },
+  currency_symbol:            { type: 'string', max: 5 },
+  appointment_daily_capacity: { type: 'int', min: 1, max: 50 },
+  inventory_cost_method:      { type: 'enum', values: ['FIFO'] },
+  auto_backup_on_exit:        { type: 'bool' },
+  tax_rate_percent:           { type: 'number', min: 0, max: 100 }
+}
+
+const validateSetting = (key, value) => {
+  if (!Object.prototype.hasOwnProperty.call(SETTING_SCHEMA, key)) {
+    throw new Error('Unknown setting: ' + key)
+  }
+  const schema = SETTING_SCHEMA[key]
+
+  if (schema.type === 'string') {
+    const str = value == null ? '' : String(value).trim()
+    if (schema.required && !str) {
+      throw new Error(`${key} is required.`)
+    }
+    if (schema.max && str.length > schema.max) {
+      throw new Error(`${key} must be at most ${schema.max} characters.`)
+    }
+    return str
+  }
+
+  if (schema.type === 'int') {
+    const str = String(value ?? '').trim()
+    if (!/^-?\d+$/.test(str)) {
+      throw new Error(`${key} must be an integer between ${schema.min} and ${schema.max}.`)
+    }
+    const num = Number(str)
+    if (num < schema.min || num > schema.max) {
+      throw new Error(`${key} must be between ${schema.min} and ${schema.max}.`)
+    }
+    return String(num)
+  }
+
+  if (schema.type === 'number') {
+    const str = String(value ?? '').trim()
+    const num = Number(str)
+    if (str === '' || !Number.isFinite(num) || num < schema.min || num > schema.max) {
+      throw new Error(`${key} must be a number between ${schema.min} and ${schema.max}.`)
+    }
+    return String(num)
+  }
+
+  if (schema.type === 'enum') {
+    const str = String(value ?? '').trim()
+    if (!schema.values.includes(str)) {
+      throw new Error(`${key} must be one of: ${schema.values.join(', ')}.`)
+    }
+    return str
+  }
+
+  if (schema.type === 'bool') {
+    if (typeof value === 'boolean') return value ? 'true' : 'false'
+    const str = String(value ?? '').trim().toLowerCase()
+    if (str !== 'true' && str !== 'false') {
+      throw new Error(`${key} must be true or false.`)
+    }
+    return str
+  }
+
+  return String(value)
 }
 
 const getAll = () => {
@@ -26,27 +97,61 @@ const get = (key) => {
   return row ? row.value : DEFAULT_SETTINGS[key] || null
 }
 
-const update = (key, value) => {
+const upsertSetting = (key, normalizedValue) => {
   dbHelper.runSql(
     `INSERT INTO app_settings (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-    [key, String(value)]
+    [key, normalizedValue]
   )
-  return { key, value: String(value) }
 }
 
-const updateMultiple = (settingsMap) => {
+const update = (key, value, { callerUserId = null } = {}) => {
+  const normalized = validateSetting(key, value)
+  const oldValue = get(key)
+  upsertSetting(key, normalized)
+  logAudit({
+    userId: callerUserId,
+    action: 'update_settings',
+    entityType: 'app_settings',
+    entityId: key,
+    details: { [key]: { old: oldValue, new: normalized } }
+  })
+  return { key, value: normalized }
+}
+
+const updateMultiple = (settingsMap, { callerUserId = null } = {}) => {
+  if (!settingsMap || typeof settingsMap !== 'object' || Array.isArray(settingsMap)) {
+    throw new Error('Settings payload must be an object.')
+  }
+
   return dbHelper.runTransaction(() => {
+    const current = getAll()
+    const changes = {}
+
     for (const [key, value] of Object.entries(settingsMap)) {
-      if (value !== undefined && value !== null) {
-        update(key, value)
+      if (value === undefined || value === null) continue
+      const normalized = validateSetting(key, value)
+      if (current[key] !== normalized) {
+        changes[key] = { old: current[key] ?? null, new: normalized }
       }
+      upsertSetting(key, normalized)
     }
+
+    logAudit({
+      userId: callerUserId,
+      action: 'update_settings',
+      entityType: 'app_settings',
+      entityId: 'settings',
+      details: changes
+    })
+
     return getAll()
   })
 }
 
 const getAuditLogs = ({ limit = 50 } = {}) => {
+  const parsed = Number.parseInt(limit, 10)
+  const safeLimit = Number.isFinite(parsed) ? Math.min(200, Math.max(1, parsed)) : 50
   return dbHelper.queryAll(
     `SELECT a.id, a.user_id AS userId, a.action, a.entity_type AS entityType,
             a.entity_id AS entityId, a.details_json AS detailsJson, a.created_at AS createdAt,
@@ -54,11 +159,12 @@ const getAuditLogs = ({ limit = 50 } = {}) => {
      FROM audit_log a
      LEFT JOIN users u ON u.id = a.user_id
      ORDER BY a.id DESC LIMIT ?`,
-    [limit]
+    [safeLimit]
   )
 }
 
 module.exports = {
+  SETTING_SCHEMA,
   getAll,
   get,
   update,

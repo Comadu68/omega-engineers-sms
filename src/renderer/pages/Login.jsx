@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import sidebarLogo from '../../../assets/logo/sidebar-logo.png'
 
 export const Login = ({ onLoginSuccess }) => {
   const [username, setUsername] = useState('')
@@ -52,7 +53,7 @@ export const Login = ({ onLoginSuccess }) => {
       >
         <div style={{ textAlign: 'center', marginBottom: '28px' }}>
           <img
-            src="/assets/logo/sidebar-logo.png"
+            src={sidebarLogo}
             alt="Omega Engineers"
             style={{ maxWidth: '180px', maxHeight: '56px', objectFit: 'contain', marginBottom: '12px' }}
             onError={(e) => { e.currentTarget.style.display = 'none' }}

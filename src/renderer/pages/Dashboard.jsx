@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { Badge } from '../components/Badge'
+import { canAccessModule, canPerformAction } from '../utils/permissions'
 
-export const Dashboard = ({ onNavigate, onOpenNewJob, onOpenNewAppointment }) => {
+export const Dashboard = ({ onNavigate, onOpenNewJob, onOpenNewAppointment, currentUser }) => {
   const [loading, setLoading] = useState(true)
   const [stats, setStats] = useState({
     todayJobs: 0,
@@ -22,32 +23,47 @@ export const Dashboard = ({ onNavigate, onOpenNewJob, onOpenNewAppointment }) =>
       const todayStr = new Date().toISOString().slice(0, 10)
 
       // Fetch all required data concurrently via IPC
-      const [allJobs, appts, inventorySummary, allItems, allMechanics] = await Promise.all([
-        window.omega.jobs.list(),
+      const hasKpiEndpoint = typeof window.omega?.reports?.dashboardKpis === 'function'
+      const [kpiOrJobs, appts, inventorySummary, allItems, allMechanics] = await Promise.all([
+        hasKpiEndpoint
+          ? window.omega.reports.dashboardKpis()
+          : window.omega.jobs.list(),
         window.omega.appointments.list({ startDate: todayStr }),
         window.omega.inventory.getSummary(),
         window.omega.inventory.list({ lowStockOnly: true }),
         window.omega.mechanics.list()
       ])
 
-      const todayJobsList = allJobs.filter((j) => (j.openedAt || '').startsWith(todayStr))
-      const pendingCount = allJobs.filter((j) => j.status === 'pending').length
-      const inProgressCount = allJobs.filter((j) => j.status === 'in_progress').length
-      const completedTodayCount = allJobs.filter(
-        (j) => j.status === 'completed' && (j.completedAt || '').startsWith(todayStr)
-      ).length
-      const cancelledCount = allJobs.filter((j) => j.status === 'cancelled').length
+      if (hasKpiEndpoint && kpiOrJobs && !Array.isArray(kpiOrJobs)) {
+        setStats({
+          todayJobs: kpiOrJobs.todayJobs || 0,
+          pendingJobs: kpiOrJobs.pendingJobs || 0,
+          inProgressJobs: kpiOrJobs.inProgressJobs || 0,
+          completedToday: kpiOrJobs.completedToday || 0,
+          upcomingAppointments: kpiOrJobs.upcomingAppointments ?? appts.filter((a) => a.status === 'scheduled').length,
+          cancelledJobs: kpiOrJobs.cancelledJobs || 0
+        })
+        setRecentJobs(Array.isArray(kpiOrJobs.recentJobs) ? kpiOrJobs.recentJobs.slice(0, 5) : [])
+      } else {
+        const allJobs = Array.isArray(kpiOrJobs) ? kpiOrJobs : []
+        const todayJobsList = allJobs.filter((j) => (j.openedAt || '').startsWith(todayStr))
+        const pendingCount = allJobs.filter((j) => j.status === 'pending').length
+        const inProgressCount = allJobs.filter((j) => j.status === 'in_progress').length
+        const completedTodayCount = allJobs.filter(
+          (j) => j.status === 'completed' && (j.completedAt || '').startsWith(todayStr)
+        ).length
+        const cancelledCount = allJobs.filter((j) => j.status === 'cancelled').length
 
-      setStats({
-        todayJobs: todayJobsList.length,
-        pendingJobs: pendingCount,
-        inProgressJobs: inProgressCount,
-        completedToday: completedTodayCount,
-        upcomingAppointments: appts.filter((a) => a.status === 'scheduled').length,
-        cancelledJobs: cancelledCount
-      })
-
-      setRecentJobs(allJobs.slice(0, 5))
+        setStats({
+          todayJobs: todayJobsList.length,
+          pendingJobs: pendingCount,
+          inProgressJobs: inProgressCount,
+          completedToday: completedTodayCount,
+          upcomingAppointments: appts.filter((a) => a.status === 'scheduled').length,
+          cancelledJobs: cancelledCount
+        })
+        setRecentJobs(allJobs.slice(0, 5))
+      }
       setLowStockItems(allItems.slice(0, 5))
       setTodayAppointments(appts.filter((a) => (a.appointmentDate || '').startsWith(todayStr)))
       setMechanics(allMechanics.filter((m) => m.isActive === 1))
@@ -169,13 +185,15 @@ export const Dashboard = ({ onNavigate, onOpenNewJob, onOpenNewAppointment }) =>
                 <span>⚠️</span>
                 <span>Low-Stock Inventory Alerts</span>
               </h3>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => onNavigate('inventory')}
-              >
-                Manage Stock →
-              </button>
+              {canAccessModule(currentUser?.role, 'inventory') && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => onNavigate('inventory')}
+                >
+                  Manage Stock →
+                </button>
+              )}
             </div>
             {lowStockItems.length === 0 ? (
               <p style={{ margin: 0, color: 'var(--success)', fontSize: '13px', padding: '10px 0' }}>
@@ -202,13 +220,15 @@ export const Dashboard = ({ onNavigate, onOpenNewJob, onOpenNewAppointment }) =>
                       </td>
                       <td>{item.minimumStockLevel} units</td>
                       <td>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={() => onNavigate('inventory', { receiveItem: item })}
-                        >
-                          + Receive Batch
-                        </button>
+                        {canPerformAction(currentUser, 'inventory.write') && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => onNavigate('inventory', { receiveItem: item })}
+                          >
+                            + Receive Batch
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -224,13 +244,15 @@ export const Dashboard = ({ onNavigate, onOpenNewJob, onOpenNewAppointment }) =>
           <div className="card">
             <div className="card-header">
               <h3 className="card-title">Today's Appointments</h3>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => onNavigate('appointments')}
-              >
-                Calendar →
-              </button>
+              {canAccessModule(currentUser?.role, 'appointments') && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => onNavigate('appointments')}
+                >
+                  Calendar →
+                </button>
+              )}
             </div>
             {todayAppointments.length === 0 ? (
               <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '13px', padding: '10px 0' }}>
@@ -264,7 +286,7 @@ export const Dashboard = ({ onNavigate, onOpenNewJob, onOpenNewAppointment }) =>
                     </div>
                     <div style={{ textAlign: 'right' }}>
                       <Badge status={a.status} />
-                      {a.status === 'scheduled' && (
+                      {a.status === 'scheduled' && canPerformAction(currentUser, 'jobs.create') && (
                         <div style={{ marginTop: '6px' }}>
                           <button
                             type="button"
@@ -292,13 +314,15 @@ export const Dashboard = ({ onNavigate, onOpenNewJob, onOpenNewAppointment }) =>
           <div className="card">
             <div className="card-header">
               <h3 className="card-title">Mechanic Roster &amp; Workload</h3>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => onNavigate('mechanics')}
-              >
-                View Roster →
-              </button>
+              {canAccessModule(currentUser?.role, 'mechanics') && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => onNavigate('mechanics')}
+                >
+                  View Roster →
+                </button>
+              )}
             </div>
             {mechanics.length === 0 ? (
               <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '13px' }}>

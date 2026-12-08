@@ -1,5 +1,6 @@
 import React from 'react'
 import { canAccessModule } from '../utils/permissions'
+import sidebarLogo from '../../../assets/logo/sidebar-logo.png'
 
 export const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: '📊' },
@@ -39,7 +40,7 @@ export const Sidebar = ({ activeTab, onSelectTab, currentUser, onLogout }) => {
     <aside className="sidebar">
       <div className="brand-section">
         <img
-          src="/assets/logo/sidebar-logo.png"
+          src={sidebarLogo}
           alt="Omega Engineers"
           className="brand-logo-img"
           onError={(e) => {

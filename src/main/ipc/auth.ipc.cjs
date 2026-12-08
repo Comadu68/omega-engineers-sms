@@ -1,7 +1,7 @@
 const authService = require('../services/authService.cjs')
 
 const sessionsBySenderId = new Map()
-const sessionsBySenderObject = new WeakMap()
+let sessionsBySenderObject = new WeakMap()
 const observedSenders = new WeakSet()
 
 const getElectronIpcMain = () => {
@@ -63,6 +63,7 @@ const clearSessionForEvent = (event) => {
 
 const clearAllSessions = () => {
   sessionsBySenderId.clear()
+  sessionsBySenderObject = new WeakMap()
 }
 
 const attachDestroyHook = (sender) => {
@@ -207,7 +208,6 @@ const register = (customIpcMain = null) => {
       callerUserId: caller.id,
       currentPassword
     })
-  })
   })
 }
 

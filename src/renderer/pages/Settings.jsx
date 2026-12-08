@@ -6,8 +6,8 @@ export const fetchSettingsScreenData = async (omegaApi = window.omega, currentUs
   const isAdmin = currentUser?.role === 'admin_owner'
   const [allSettings, allBackups, logs] = await Promise.all([
     omegaApi.settings.getAll(),
-    omegaApi.backup.list(),
-    omegaApi.settings.getAuditLogs({ limit: 30 })
+    omegaApi.backup.list().catch(() => []),
+    omegaApi.settings.getAuditLogs({ limit: 100 }).catch(() => [])
   ])
 
   let allUsers = []
@@ -47,7 +47,9 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
   const [auditLogs, setAuditLogs] = useState([])
   const [loading, setLoading] = useState(true)
   const [saveSuccess, setSaveSuccess] = useState(false)
+  const [settingsError, setSettingsError] = useState('')
   const [backupMessage, setBackupMessage] = useState('')
+  const [auditFilter, setAuditFilter] = useState({ user: '', action: '', date: '' })
 
   // User Management Modals
   const [isAddUserOpen, setIsAddUserOpen] = useState(false)
@@ -91,12 +93,14 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
   const handleSaveSettings = async (e) => {
     e.preventDefault()
     setSaveSuccess(false)
+    setSettingsError('')
     try {
-      await window.omega.settings.updateMultiple(settings)
+      const updated = await window.omega.settings.updateMultiple(settings)
+      if (updated) setSettings(updated)
       setSaveSuccess(true)
       setTimeout(() => setSaveSuccess(false), 3000)
     } catch (err) {
-      alert(err.message || 'Failed to save settings.')
+      setSettingsError(err.message || 'Failed to save settings.')
     }
   }
 
@@ -131,11 +135,11 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
       if (window.confirm(`Restore database from "${targetPath}"? A safety backup of your current database will be saved before restoring.`)) {
         const res = await window.omega.backup.restore(targetPath)
         if (res.success && res.integrityOk) {
-          alert('✓ Database successfully restored and integrity verified! The application data will now refresh.')
-          if (onDatabaseRestored) {
-            onDatabaseRestored()
-          } else {
+          alert('✓ Database successfully restored and integrity verified! Please sign in again.')
+          if (res.requiresReauth || !onDatabaseRestored) {
             window.location.reload()
+          } else {
+            onDatabaseRestored()
           }
         } else {
           alert('Database restored with warnings. Please verify data integrity.')
@@ -204,7 +208,7 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
   const handleChangePassword = async (e) => {
     e.preventDefault()
     setFormError('')
-    const requiresCurrentPassword = !isAdmin && selectedUserForPassword?.id === currentUser?.id
+    const requiresCurrentPassword = selectedUserForPassword?.id === currentUser?.id
     if (requiresCurrentPassword && !passwordForm.currentPassword) {
       setFormError('Current password is required to change your password.')
       return
@@ -249,7 +253,15 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
     return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`
   }
 
-  const isAdmin = currentUser?.role === 'admin_owner'
+  const filteredAuditLogs = auditLogs.filter((log) => {
+    const userLabel = (log.displayName || log.username || 'System').toLowerCase()
+    if (auditFilter.user && !userLabel.includes(auditFilter.user.toLowerCase())) return false
+    if (auditFilter.action && log.action !== auditFilter.action) return false
+    if (auditFilter.date && !(log.createdAt || '').startsWith(auditFilter.date)) return false
+    return true
+  })
+
+  const uniqueAuditActions = Array.from(new Set(auditLogs.map((l) => l.action).filter(Boolean))).sort()
 
   return (
     <div className="content-scrollable">
@@ -308,6 +320,12 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
             {saveSuccess && (
               <div style={{ background: 'var(--success-bg)', color: 'var(--success-text)', padding: '8px 12px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
                 ✓ Settings saved successfully.
+              </div>
+            )}
+
+            {settingsError && (
+              <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '8px 12px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
+                {settingsError}
               </div>
             )}
 
@@ -455,7 +473,7 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
                             type="button"
                             className="btn btn-secondary btn-sm"
                             style={{ fontSize: '11px', padding: '2px 6px' }}
-                            onClick={() => handleRestoreFromFile(b.filePath)}
+                            onClick={() => handleRestoreFromFile(b.id || b.fileName)}
                           >
                             Restore
                           </button>
@@ -588,8 +606,37 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
               <h3 className="card-title">Security &amp; Action Audit Log</h3>
             </div>
 
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '10px' }}>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="Filter by user..."
+                value={auditFilter.user}
+                onChange={(e) => setAuditFilter({ ...auditFilter, user: e.target.value })}
+                style={{ fontSize: '12px', padding: '6px 8px' }}
+              />
+              <select
+                className="form-input"
+                value={auditFilter.action}
+                onChange={(e) => setAuditFilter({ ...auditFilter, action: e.target.value })}
+                style={{ fontSize: '12px', padding: '6px 8px' }}
+              >
+                <option value="">All actions</option>
+                {uniqueAuditActions.map((act) => (
+                  <option key={act} value={act}>{act}</option>
+                ))}
+              </select>
+              <input
+                type="date"
+                className="form-input"
+                value={auditFilter.date}
+                onChange={(e) => setAuditFilter({ ...auditFilter, date: e.target.value })}
+                style={{ fontSize: '12px', padding: '6px 8px' }}
+              />
+            </div>
+
             <div style={{ maxHeight: '280px', overflowY: 'auto' }}>
-              {auditLogs.length === 0 ? (
+              {filteredAuditLogs.length === 0 ? (
                 <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '12px' }}>
                   No recent audit log actions.
                 </p>
@@ -604,7 +651,7 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
                     </tr>
                   </thead>
                   <tbody>
-                    {auditLogs.map((log) => (
+                    {filteredAuditLogs.map((log) => (
                       <tr key={log.id}>
                         <td style={{ color: 'var(--text-muted)', fontSize: '10px' }}>
                           {log.createdAt ? log.createdAt.slice(0, 16).replace('T', ' ') : ''}
@@ -625,6 +672,7 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
               )}
             </div>
           </div>
+        </div>
         </div>
       )}
 
@@ -831,7 +879,7 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
             </div>
           )}
           <form onSubmit={handleChangePassword}>
-            {!isAdmin && selectedUserForPassword?.id === currentUser?.id && (
+            {selectedUserForPassword?.id === currentUser?.id && (
               <div className="form-group">
                 <label className="form-label">Current Password <span className="req">*</span></label>
                 <input
@@ -854,7 +902,7 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
                 onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
                 placeholder="Enter new password"
                 required
-                autoFocus={isAdmin}
+                autoFocus={selectedUserForPassword?.id !== currentUser?.id}
               />
             </div>
             <div className="form-group">
