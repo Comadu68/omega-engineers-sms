@@ -193,6 +193,11 @@ const checkAvailability = ({ appointmentDate, startTime, vehicleId = null, exclu
   }
 }
 
+const getLocalTodayStr = () => {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
 const create = ({
   customerId,
   vehicleId,
@@ -204,36 +209,48 @@ const create = ({
   userId = null,
   allowPastDate = false
 }) => {
-  if (!customerId || !vehicleId || !serviceReason || !appointmentDate || !startTime) {
+  const cleanReason = typeof serviceReason === 'string' ? serviceReason.trim() : ''
+  const cleanNotes = typeof notes === 'string' ? notes.trim() : ''
+  if (!customerId || !vehicleId || !cleanReason || !appointmentDate || !startTime) {
     throw new Error('Customer, Vehicle, Service Reason, Date, and Time Slot are required.')
   }
 
-  const todayStr = new Date().toISOString().split('T')[0]
+  const todayStr = getLocalTodayStr()
   if (!allowPastDate && appointmentDate < todayStr) {
     throw new Error('Appointment date cannot be in the past. Please select today or a future date.')
   }
 
-  const check = checkAvailability({ appointmentDate, startTime, vehicleId })
-  if (!check.available) {
-    throw new Error(check.reason)
-  }
+  return dbHelper.runTransaction(() => {
+    const vehicle = dbHelper.queryOne('SELECT id, customer_id FROM vehicles WHERE id = ?', [vehicleId])
+    if (!vehicle) {
+      throw new Error('Selected vehicle not found.')
+    }
+    if (Number(vehicle.customer_id) !== Number(customerId)) {
+      throw new Error('Selected vehicle does not belong to the selected customer.')
+    }
 
-  const result = dbHelper.runSql(
-    `INSERT INTO appointments (customer_id, vehicle_id, service_reason, appointment_date, start_time, end_time, status, notes, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?, ?)`,
-    [
-      customerId,
-      vehicleId,
-      serviceReason.trim(),
-      appointmentDate,
-      startTime,
-      endTime,
-      notes.trim(),
-      userId
-    ]
-  )
+    const check = checkAvailability({ appointmentDate, startTime, vehicleId })
+    if (!check.available) {
+      throw new Error(check.reason)
+    }
 
-  return get(result.lastInsertRowid)
+    const result = dbHelper.runSql(
+      `INSERT INTO appointments (customer_id, vehicle_id, service_reason, appointment_date, start_time, end_time, status, notes, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?, ?)`,
+      [
+        customerId,
+        vehicleId,
+        cleanReason,
+        appointmentDate,
+        startTime,
+        endTime,
+        cleanNotes,
+        userId
+      ]
+    )
+
+    return get(result.lastInsertRowid)
+  })
 }
 
 const updateStatus = (id, status) => {

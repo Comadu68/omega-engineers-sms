@@ -9,23 +9,26 @@
     "dev:electron": "wait-on http://127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .",
     "dev": "concurrently -k \"npm:dev:renderer\" \"npm:dev:electron\"",
     "build": "vite build",
+    "seed": "node scripts/seed_sample_data.cjs",
     "test": "node tests/integration.test.cjs",
-    "dist": "npm run build && electron-builder --win nsis",
+    "test:all": "node scripts/run-all-tests.cjs",
+    "verify:package": "node scripts/verify-package.cjs",
+    "dist": "npm run build && electron-builder --win nsis && npm run verify:package",
     "postinstall": "electron-builder install-app-deps"
   },
   "dependencies": {
-    "better-sqlite3": "latest",
+    "better-sqlite3": "^13.0.3",
     "lucide-react": "^1.73.0",
-    "react": "latest",
-    "react-dom": "latest"
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "latest",
-    "concurrently": "latest",
-    "cross-env": "latest",
-    "electron": "latest",
-    "electron-builder": "latest",
-    "vite": "latest",
-    "wait-on": "latest"
+    "@vitejs/plugin-react": "^6.1.1",
+    "concurrently": "^10.0.5",
+    "cross-env": "^10.1.0",
+    "electron": "^44.0.0",
+    "electron-builder": "^26.15.3",
+    "vite": "^8.2.2",
+    "wait-on": "^9.1.0"
   }
 }

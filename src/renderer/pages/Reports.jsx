@@ -890,60 +890,7 @@ export const Reports = () => {
                       ))}
                     </tbody>
                   </table>
-                </div>
-
-                {/* Operating Expenses on Date */}
-                <div className="card">
-                  <div className="card-header">
-                    <h3 className="card-title">Operating Expenses Register</h3>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                      onClick={() => setIsExpenseModalOpen(true)}
-                    >
-                      <Plus size={13} />
-                      <span>Record Expense</span>
-                    </button>
-                  </div>
-                  {dailyData.dailyExpenses?.length === 0 ? (
-                    <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '13px', padding: '10px 0' }}>
-                      No operating expenses recorded for this date.
-                    </p>
-                  ) : (
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Category</th>
-                          <th>Description</th>
-                          <th>Amount</th>
-                          <th style={{ width: '40px' }}></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {dailyData.dailyExpenses.map((exp) => (
-                          <tr key={exp.id}>
-                            <td style={{ fontWeight: 600, fontSize: '12px' }}>{exp.category}</td>
-                            <td style={{ color: 'var(--text-muted)' }}>{exp.description}</td>
-                            <td style={{ fontWeight: 700, color: 'var(--danger)' }}>
-                              Rs. {exp.amount.toLocaleString()}
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                className="btn btn-danger btn-sm"
-                                style={{ padding: '2px 6px', fontSize: '10px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                                title="Delete expense"
-                                onClick={() => handleDeleteExpense(exp.id)}
-                              >
-                                <X size={12} />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
+                  {/* Close Jobs table card; duplicate Operating Expenses block accidentally spliced here during be1b7ee merge was removed */}
                 </div>
               </div>
             )}

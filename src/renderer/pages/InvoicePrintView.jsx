@@ -429,7 +429,7 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
 
           <div className="pos-divider" />
 
-          {/* Totals */}
+          {/* Totals (clean Mode 2 vertical thermal layout restored from e9a6894 without Mode 1 flex/cut-line splice) */}
           <div style={{ fontSize: '11px', lineHeight: 1.6 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span>SUBTOTAL:</span>
@@ -473,6 +473,7 @@ export const InvoicePrintView = ({ invoiceId, onBack, onPaymentRecorded }) => {
               </div>
             </>
           )}
+
           <div className="pos-divider" />
 
           {/* Next Service Reminder Box */}

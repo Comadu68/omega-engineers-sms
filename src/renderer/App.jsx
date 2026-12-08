@@ -19,6 +19,8 @@ export default function App() {
   const [isFirstRun, setIsFirstRun] = useState(null)
   const [currentUser, setCurrentUser] = useState(null)
   const [activeTab, setActiveTab] = useState('dashboard')
+  // Browser Dev Mode fallback flag when Electron preload bridge is unavailable
+  const [isDesktopEnvironment, setIsDesktopEnvironment] = useState(true)
 
   // Cross-screen contextual state
   const [jobCardPrefill, setJobCardPrefill] = useState(null)
@@ -28,6 +30,13 @@ export default function App() {
   const [appointmentModalTrigger, setAppointmentModalTrigger] = useState(0)
 
   const checkInitialStatus = async () => {
+    // Unified App shell combines Browser Dev Mode window.omega?.auth guard,
+    // Suppliers tab routing, and inventoryPrefillReceive state cleanup.
+    if (!window.omega || !window.omega.auth) {
+      setIsDesktopEnvironment(false)
+      setIsFirstRun(false)
+      return
+    }
     try {
       const firstRun = await window.omega.auth.isFirstRun()
       setIsFirstRun(firstRun)
@@ -183,6 +192,8 @@ export default function App() {
           setSelectedJobId(null)
           setSelectedInvoiceId(null)
           setJobCardPrefill(null)
+          // Clear any pending Receive Stock prefill when navigating via sidebar
+          setInventoryPrefillReceive(null)
         }}
         currentUser={currentUser}
         onLogout={handleLogout}
@@ -246,6 +257,7 @@ export default function App() {
             {activeTab === 'inventory' && (
               <Inventory
                 prefillReceiveItem={inventoryPrefillReceive}
+                onClearPrefill={() => setInventoryPrefillReceive(null)}
               />
             )}
 
@@ -268,6 +280,7 @@ export default function App() {
                   setSelectedJobId(jId)
                   setActiveTab('jobcards')
                 }}
+                currentUser={currentUser}
               />
             )}
 
@@ -275,6 +288,7 @@ export default function App() {
               <Invoices
                 initialSelectedInvoiceId={selectedInvoiceId}
                 onSelectInvoiceId={setSelectedInvoiceId}
+                currentUser={currentUser}
               />
             )}
 

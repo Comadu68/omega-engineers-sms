@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { Search, Eye, Plus, Building2, MapPin, Receipt, Pencil } from 'lucide-react'
 import { Modal } from '../components/Modal'
 import { Badge } from '../components/Badge'
 
@@ -177,7 +178,7 @@ export const Suppliers = () => {
       <div className="toolbar" style={{ marginBottom: '16px', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flex: 1, flexWrap: 'wrap' }}>
           <div className="search-input-wrap" style={{ maxWidth: '360px' }}>
-            <span className="search-icon">🔍</span>
+            <span className="search-icon"><Search size={14} /></span>
             <input
               type="text"
               className="search-input"
@@ -190,18 +191,22 @@ export const Suppliers = () => {
           <button
             type="button"
             className={`chip ${showInactive ? 'active' : ''}`}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
             onClick={() => setShowInactive(!showInactive)}
           >
-            👁️ Show Inactive Suppliers ({inactiveCount})
+            <Eye size={14} />
+            <span>Show Inactive Suppliers ({inactiveCount})</span>
           </button>
         </div>
 
         <button
           type="button"
           className="btn btn-primary"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
           onClick={openCreateModal}
         >
-          + Register New Supplier
+          <Plus size={15} />
+          <span>Register New Supplier</span>
         </button>
       </div>
 
@@ -209,7 +214,10 @@ export const Suppliers = () => {
       <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
         <div className="card-header" style={{ padding: '16px 20px', margin: 0 }}>
           <div>
-            <h3 className="card-title">🏢 Registered Spare Parts Suppliers</h3>
+            <h3 className="card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <Building2 size={16} />
+              <span>Registered Spare Parts Suppliers</span>
+            </h3>
             <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
               Maintain supplier contact records, credit/supply notes, and review purchase volume
             </div>
@@ -241,8 +249,15 @@ export const Suppliers = () => {
                 <tr key={s.id} style={{ opacity: s.is_active ? 1 : 0.6 }}>
                   <td>
                     <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{s.name}</div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                      {s.address ? `📍 ${s.address}` : 'No address specified'}
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      {s.address ? (
+                        <>
+                          <MapPin size={11} />
+                          <span>{s.address}</span>
+                        </>
+                      ) : (
+                        'No address specified'
+                      )}
                     </div>
                   </td>
                   <td style={{ fontWeight: 600, whiteSpace: 'nowrap', fontFamily: 'monospace', fontSize: '12px' }}>
@@ -270,16 +285,20 @@ export const Suppliers = () => {
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                         onClick={() => setSelectedSupplierHistory(s)}
                       >
-                        🧾 GRNs ({s.batchesCount || 0})
+                        <Receipt size={13} />
+                        <span>GRNs ({s.batchesCount || 0})</span>
                       </button>
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                         onClick={() => openEditModal(s)}
                       >
-                        ✏️ Edit
+                        <Pencil size={13} />
+                        <span>Edit</span>
                       </button>
                       <button
                         type="button"

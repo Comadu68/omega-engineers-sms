@@ -1,12 +1,21 @@
-const { app, BrowserWindow, ipcMain } = require('electron')
+const { app, BrowserWindow, ipcMain, session } = require('electron')
 const path = require('path')
 const dbHelper = require('../database/db.cjs')
 const { registerAllIpc } = require('./ipc/index.cjs')
 const authIpc = require('./ipc/auth.ipc.cjs')
 const settingsService = require('./services/settingsService.cjs')
 const backupService = require('./services/backupService.cjs')
+const logger = require('./utils/logger.cjs')
 
-let mainWindow
+let mainWindow = null
+
+process.on('uncaughtException', (err) => {
+  logger.error('Uncaught exception in main process', err)
+})
+
+process.on('unhandledRejection', (reason) => {
+  logger.error('Unhandled promise rejection in main process', reason instanceof Error ? reason : String(reason))
+})
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -20,7 +29,7 @@ function createWindow() {
       preload: path.join(__dirname, '..', 'preload', 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: true
     }
   })
 
@@ -36,16 +45,48 @@ function createWindow() {
     mainWindow = null
   })
 
+  // Prevent arbitrary popup windows or external navigation from renderer
+  if (webContents) {
+    webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    webContents.on('will-navigate', (e) => e.preventDefault())
+  }
+
   mainWindow.removeMenu()
 
   const devUrl = process.env.VITE_DEV_SERVER_URL
-  if (devUrl) {
-    mainWindow.loadURL(devUrl)
+  if (!app.isPackaged && devUrl) {
+    const loadDevUrl = () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return
+      mainWindow.loadURL(devUrl).catch(() => {
+        setTimeout(loadDevUrl, 800)
+      })
+    }
+    loadDevUrl()
+    mainWindow.webContents.on('did-fail-load', () => {
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.loadURL(devUrl).catch(() => {})
+        }
+      }, 1000)
+    })
   } else {
     mainWindow.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'))
   }
 
-  mainWindow.once('ready-to-show', () => mainWindow.show())
+  mainWindow.once('ready-to-show', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show()
+      mainWindow.focus()
+    }
+  })
+
+  // Fallback to guarantee window is visible on desktop even if ready-to-show event is delayed
+  setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      mainWindow.show()
+      mainWindow.focus()
+    }
+  }, 1500)
 }
 
 function registerBootstrapIpc() {
@@ -55,23 +96,42 @@ function registerBootstrapIpc() {
     try {
       const db = dbHelper.getDb()
       const result = db.prepare('SELECT 1 AS ok').get()
-      return { ok: result && result.ok === 1, dbPath: dbHelper.getDbPath() }
+      let schemaVersion = null
+      try {
+        const metaRow = db.prepare("SELECT value FROM app_meta WHERE key = 'schema_version'").get()
+        schemaVersion = metaRow ? metaRow.value : null
+      } catch (_) {}
+      return { ok: Boolean(result && result.ok === 1), schemaVersion }
     } catch (err) {
-      return { ok: false, error: err.message, dbPath: dbHelper.getDbPath() }
+      logger.error('Database health check failed', err)
+      return { ok: false, schemaVersion: null }
     }
   })
 }
 
-app.whenReady().then(() => {
-  dbHelper.initDb()
-  registerBootstrapIpc()
-  registerAllIpc()
-  createWindow()
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+const gotSingleInstanceLock = app.requestSingleInstanceLock()
+if (!gotSingleInstanceLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.focus()
+    }
   })
-})
+
+  app.whenReady().then(() => {
+    session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
+    dbHelper.initDb()
+    registerBootstrapIpc()
+    registerAllIpc()
+    createWindow()
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    })
+  })
+}
 
 app.on('window-all-closed', () => {
   authIpc.clearAllSessions()

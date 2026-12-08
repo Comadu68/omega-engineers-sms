@@ -2,7 +2,17 @@ const crypto = require('crypto')
 const dbHelper = require('../../database/db.cjs')
 const permissions = require('../../shared/permissions.cjs')
 
+const MIN_PASSWORD_LENGTH = 8
+const MAX_FAILED_LOGINS = 5
+const LOGIN_WINDOW_MS = 15 * 60 * 1000
+const LOGIN_LOCK_MS = 60 * 1000
+const loginAttempts = new Map()
+
 let currentSessionUser = null
+
+const resetLoginThrottle = () => {
+  loginAttempts.clear()
+}
 
 const getCurrentUser = () => currentSessionUser
 
@@ -85,6 +95,10 @@ const getAuthenticatedCaller = (callerContext) => {
   }
 }
 
+/**
+ * @deprecated do not call from IPC; use src/main/ipc/access.cjs authorize(event, allowed).
+ * Retained for legacy unit/RBAC tests that exercise service-level caller checks directly.
+ */
 const requireAdminCaller = (callerContext = null) => {
   let caller = null
   if (callerContext) {
@@ -104,6 +118,10 @@ const requireAdminCaller = (callerContext = null) => {
   return caller
 }
 
+/**
+ * @deprecated do not call from IPC; use src/main/ipc/access.cjs authorize(event, allowed).
+ * Retained for legacy unit/RBAC tests that exercise service-level role checks directly.
+ */
 const requireRole = (allowedRoles = [], callerContext = null) => {
   let user = null
   if (callerContext) {
@@ -146,8 +164,8 @@ const setupAdmin = (payload = {}) => {
     throw new Error('Username, password, and display name are required.')
   }
 
-  if (password.length < 4) {
-    throw new Error('Password must be at least 4 characters long.')
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`)
   }
 
   return dbHelper.runTransaction(() => {
@@ -184,18 +202,59 @@ const setupAdmin = (payload = {}) => {
   })
 }
 
+const recordFailedLogin = (lowerUsername, matchedUser) => {
+  const now = Date.now()
+  const existing = loginAttempts.get(lowerUsername)
+  let next
+  if (!existing || now - existing.firstAttemptAt > LOGIN_WINDOW_MS) {
+    next = { count: 1, firstAttemptAt: now, lockedUntil: 0 }
+  } else {
+    next = { ...existing, count: existing.count + 1 }
+  }
+
+  if (next.count >= MAX_FAILED_LOGINS) {
+    next.lockedUntil = now + LOGIN_LOCK_MS
+    try {
+      dbHelper.runSql(
+        `INSERT INTO audit_log (user_id, action, entity_type, entity_id, details_json)
+         VALUES (?, 'login_locked', 'users', ?, ?)`,
+        [
+          matchedUser ? matchedUser.id : null,
+          matchedUser ? String(matchedUser.id) : lowerUsername,
+          JSON.stringify({ username: lowerUsername, attempts: next.count, lockSeconds: 60 })
+        ]
+      )
+    } catch (_) {}
+  }
+
+  loginAttempts.set(lowerUsername, next)
+}
+
 const login = (credentials = {}) => {
   const { username, password } = credentials || {}
   if (typeof username !== 'string' || !username.trim() || typeof password !== 'string' || !password) {
     throw new Error('Username and password are required.')
   }
 
+  const cleanUsername = username.trim()
+  const lowerUsername = cleanUsername.toLowerCase()
+  const attempt = loginAttempts.get(lowerUsername)
+  const now = Date.now()
+  if (attempt && attempt.lockedUntil && now < attempt.lockedUntil) {
+    const remainingSec = Math.max(1, Math.ceil((attempt.lockedUntil - now) / 1000))
+    throw new Error(`Too many failed login attempts. Please try again in ${remainingSec} seconds.`)
+  }
+  if (attempt && attempt.lockedUntil && now >= attempt.lockedUntil) {
+    loginAttempts.delete(lowerUsername)
+  }
+
   const user = dbHelper.queryOne(
     'SELECT * FROM users WHERE username = ?',
-    [username.trim()]
+    [cleanUsername]
   )
 
   if (!user) {
+    recordFailedLogin(lowerUsername, null)
     throw new Error('Invalid username or password.')
   }
 
@@ -205,8 +264,11 @@ const login = (credentials = {}) => {
 
   const isValid = verifyPassword(password, user.password_hash)
   if (!isValid) {
+    recordFailedLogin(lowerUsername, user)
     throw new Error('Invalid username or password.')
   }
+
+  loginAttempts.delete(lowerUsername)
 
   // Update audit log
   dbHelper.runSql(
@@ -269,8 +331,8 @@ const createUser = (payload = {}, callerContext) => {
     throw new Error('Invalid role specified.')
   }
 
-  if (password.length < 4) {
-    throw new Error('Password must be at least 4 characters long.')
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`)
   }
 
   const cleanUsername = username.trim()
@@ -373,6 +435,15 @@ const updateUser = (id, data = {}, callerContext) => {
       }
     }
 
+    if (targetId === caller.id) {
+      if (nextIsActive === 0) {
+        throw new Error('You cannot deactivate your own currently authenticated account.')
+      }
+      if (nextRole !== currentTarget.role) {
+        throw new Error('You cannot change your own role while signed in.')
+      }
+    }
+
     dbHelper.runSql(
       `UPDATE users
        SET display_name = ?,
@@ -428,17 +499,16 @@ const changePassword = (id, newPassword, options = {}) => {
   const isSelfTarget = targetId === caller.id
   const isAdminCaller = caller.role === 'admin_owner'
 
-  if (!isAdminCaller) {
-    if (!isSelfTarget) {
-      throw new Error("Access denied: Only an administrator can reset another user's password.")
-    }
-    if (typeof currentPassword !== 'string' || !currentPassword) {
-      throw new Error('Current password is required to change your own password.')
-    }
+  if (!isAdminCaller && !isSelfTarget) {
+    throw new Error("Access denied: Only an administrator can reset another user's password.")
   }
 
-  if (typeof newPassword !== 'string' || newPassword.length < 4) {
-    throw new Error('Password must be at least 4 characters long.')
+  if (isSelfTarget && (typeof currentPassword !== 'string' || !currentPassword)) {
+    throw new Error('Current password is required to change your own password.')
+  }
+
+  if (typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`)
   }
 
   const targetUser = dbHelper.queryOne(
@@ -449,10 +519,7 @@ const changePassword = (id, newPassword, options = {}) => {
     throw new Error('User not found.')
   }
 
-  if (
-    !isAdminCaller ||
-    (isSelfTarget && currentPassword !== undefined && currentPassword !== null && currentPassword !== '')
-  ) {
+  if (isSelfTarget) {
     const callerRow = dbHelper.queryOne('SELECT password_hash FROM users WHERE id = ?', [caller.id])
     if (!callerRow || !verifyPassword(String(currentPassword || ''), callerRow.password_hash)) {
       throw new Error('Current password is incorrect.')
@@ -498,6 +565,7 @@ module.exports = {
   updateUser,
   changePassword,
   hashPassword,
-  verifyPassword
+  verifyPassword,
+  resetLoginThrottle
 }
 
