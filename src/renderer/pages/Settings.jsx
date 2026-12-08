@@ -664,7 +664,7 @@ export const Settings = ({ currentUser, onDatabaseRestored }) => {
             </div>
           </div>
         </div>
-        
+        </div>
       )}
 
       {/* Add User Modal */}
