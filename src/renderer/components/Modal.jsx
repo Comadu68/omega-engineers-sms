@@ -1,42 +1,48 @@
-import React, { useEffect } from 'react'
-import { X } from 'lucide-react'
+import React from 'react'
+import { cn } from '@/lib/utils'
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 
-export const Modal = ({ isOpen, title, onClose, children, footer, size = 'md' }) => {
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isOpen && onClose) {
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, onClose])
+const SIZE_MAP = {
+  sm: 'max-w-[460px]',
+  md: 'max-w-[620px]',
+  lg: 'max-w-[860px]',
+  xl: 'max-w-[1040px]',
+}
 
-  if (!isOpen) return null
-
+export const Modal = ({ isOpen, title, onClose, children, footer, size = 'md', autoFocusContent = true }) => {
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className={`modal-dialog ${size === 'lg' ? 'modal-dialog-lg' : ''}`}
-        onClick={(e) => e.stopPropagation()}
+    <Dialog
+      open={Boolean(isOpen)}
+      onOpenChange={(open) => {
+        if (!open && onClose) onClose()
+      }}
+    >
+      <DialogContent
+        showCloseButton={Boolean(onClose)}
+        className={cn(SIZE_MAP[size] || SIZE_MAP.md)}
+        onOpenAutoFocus={(e) => {
+          if (!autoFocusContent) e.preventDefault()
+        }}
+        onInteractOutside={(e) => {
+          if (!onClose) e.preventDefault()
+        }}
+        onEscapeKeyDown={(e) => {
+          if (!onClose) e.preventDefault()
+        }}
       >
-        <div className="modal-header">
-          <h3 className="modal-title">{title}</h3>
-          {onClose && (
-            <button type="button" className="modal-close" onClick={onClose} aria-label="Close" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-              <X size={16} />
-            </button>
-          )}
-        </div>
-        <div className="modal-body">
-          {children}
-        </div>
-        {footer && (
-          <div className="modal-footer">
-            {footer}
-          </div>
-        )}
-      </div>
-    </div>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>{children}</DialogBody>
+        {footer && <DialogFooter>{footer}</DialogFooter>}
+      </DialogContent>
+    </Dialog>
   )
 }

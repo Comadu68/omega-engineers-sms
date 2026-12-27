@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mxfile host="app.diagrams.net" agent="Antigravity DFD Generator" version="24.7.17" type="device">
+  <diagram id="omega-service-context-diagram" name="Omega Service - Context Diagram (DFD Level 0)">
+    <mxGraphModel dx="1422" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1900" pageHeight="1160" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="banner" value="&lt;div style=&quot;font-size:20px;font-weight:bold;letter-spacing:0.3px;&quot;&gt;Omega Engineers Service Station — System Context Diagram (DFD Level 0)&lt;/div&gt;&lt;div style=&quot;font-size:12px;color:#dce8f7;margin-top:4px;&quot;&gt;System Boundary, External Entities &amp;amp; Major Input/Output Data Flows across All Four Operational Modules&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1b365d;strokeColor=#0f2442;fontColor=#ffffff;align=center;verticalAlign=middle;arcSize=8;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1820" height="66" as="geometry"/>
+        </mxCell>
+        <mxCell id="proc_0" value="0" style="swimlane;whiteSpace=wrap;html=1;rounded=1;arcSize=10;startSize=42;fillColor=#1b365d;strokeColor=#0f2442;strokeWidth=2.5;fontColor=#ffffff;fontSize=15;fontStyle=1;align=center;verticalAlign=middle;swimlaneFillColor=#edf4fc;shadow=1;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry x="750" y="320" width="400" height="420" as="geometry"/>
+        </mxCell>
+        <mxCell id="proc_0_body" value="&lt;div style=&quot;font-size:18px;font-weight:bold;color:#0f2442;line-height:1.35;&quot;&gt;Omega Engineers&lt;br/&gt;Service Station&lt;br/&gt;Management System&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#475569;margin-top:10px;&quot;&gt;(Offline Desktop Application — Electron + React + SQLite)&lt;/div&gt;&lt;div style=&quot;margin-top:18px;padding:10px 12px;background:#ffffff;border:1px solid #bfdbfe;border-radius:6px;text-align:left;font-size:11px;color:#1e293b;line-height:1.55;&quot;&gt;&lt;b&gt;Core System Scope:&lt;/b&gt;&lt;br/&gt;&amp;bull; Role-Based Access &amp;amp; Audit Logging&lt;br/&gt;&amp;bull; Customer, Vehicle &amp;amp; Appointment Scheduling&lt;br/&gt;&amp;bull; Digital Job Cards &amp;amp; Mechanic Assignment&lt;br/&gt;&amp;bull; FIFO Spare Parts Inventory &amp;amp; Danger List&lt;br/&gt;&amp;bull; Billing, Installment Payments &amp;amp; Expenses&lt;br/&gt;&amp;bull; Operational &amp;amp; Financial Reports (PDF/Excel)&lt;/div&gt;" style="text;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fillColor=none;strokeColor=none;spacingLeft=18;spacingRight=18;" vertex="1" parent="proc_0">
+          <mxGeometry x="0" y="42" width="400" height="378" as="geometry"/>
+        </mxCell>
+        <mxCell id="ent_admin" value="&lt;div style=&quot;font-size:14px;font-weight:bold;color:#0f172a;&quot;&gt;Administrator / Owner&lt;/div&gt;&lt;div style=&quot;font-size:10.5px;color:#475569;margin-top:4px;&quot;&gt;System Admin &amp;amp; Management&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;strokeWidth=2;align=center;verticalAlign=middle;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="50" y="175" width="240" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="ent_admin_bar" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#a61c1c;strokeColor=none;" vertex="1" parent="ent_admin">
+          <mxGeometry x="0" y="0" width="240" height="7" as="geometry"/>
+        </mxCell>
+        <mxCell id="ent_reception" value="&lt;div style=&quot;font-size:14px;font-weight:bold;color:#0f172a;&quot;&gt;Receptionist / Service Advisor&lt;/div&gt;&lt;div style=&quot;font-size:10.5px;color:#475569;margin-top:4px;&quot;&gt;Front Desk &amp;amp; Job Scheduling&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=2;align=center;verticalAlign=middle;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="50" y="475" width="240" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="ent_reception_bar" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#6b3e82;strokeColor=none;" vertex="1" parent="ent_reception">
+          <mxGeometry x="0" y="0" width="240" height="7" as="geometry"/>
+        </mxCell>
+        <mxCell id="ent_mechanic" value="&lt;div style=&quot;font-size:14px;font-weight:bold;color:#0f172a;&quot;&gt;Mechanic&lt;/div&gt;&lt;div style=&quot;font-size:10.5px;color:#475569;margin-top:4px;&quot;&gt;Workshop Repair Staff&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;align=center;verticalAlign=middle;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="50" y="775" width="240" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="ent_mechanic_bar" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2b5797;strokeColor=none;" vertex="1" parent="ent_mechanic">
+          <mxGeometry x="0" y="0" width="240" height="7" as="geometry"/>
+        </mxCell>
+        <mxCell id="ent_inv_billing" value="&lt;div style=&quot;font-size:14px;font-weight:bold;color:#0f172a;&quot;&gt;Inventory / Billing Staff&lt;/div&gt;&lt;div style=&quot;font-size:10.5px;color:#475569;margin-top:4px;&quot;&gt;Stock Control &amp;amp; Cashiering&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;align=center;verticalAlign=middle;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="1610" y="175" width="240" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="ent_inv_billing_bar" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#2f7d32;strokeColor=none;" vertex="1" parent="ent_inv_billing">
+          <mxGeometry x="0" y="0" width="240" height="7" as="geometry"/>
+        </mxCell>
+        <mxCell id="ent_supplier" value="&lt;div style=&quot;font-size:14px;font-weight:bold;color:#0f172a;&quot;&gt;Supplier&lt;/div&gt;&lt;div style=&quot;font-size:10.5px;color:#475569;margin-top:4px;&quot;&gt;Spare Parts Vendor&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;strokeWidth=2;align=center;verticalAlign=middle;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="1610" y="475" width="240" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="ent_supplier_bar" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#b7791f;strokeColor=none;" vertex="1" parent="ent_supplier">
+          <mxGeometry x="0" y="0" width="240" height="7" as="geometry"/>
+        </mxCell>
+        <mxCell id="ent_customer" value="&lt;div style=&quot;font-size:14px;font-weight:bold;color:#0f172a;&quot;&gt;Customer&lt;/div&gt;&lt;div style=&quot;font-size:10.5px;color:#475569;margin-top:4px;&quot;&gt;Vehicle Owner (via Counter)&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#64748b;strokeWidth=2;align=center;verticalAlign=middle;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="1610" y="775" width="240" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="ent_customer_bar" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#334155;strokeColor=none;" vertex="1" parent="ent_customer">
+          <mxGeometry x="0" y="0" width="240" height="7" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1d4ed8;strokeWidth=1.8;endArrow=block;endFill=1;endSize=8;exitX=1;exitY=0.23;exitDx=0;exitDy=0;entryX=0.175;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="ent_admin" target="proc_0">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="820" y="200"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow_1_card" value="&amp;bull; Login Credentials &amp;amp; User / Mechanic Setup&lt;br/&gt;&amp;bull; Operating Expenses &amp;amp; System Settings&lt;br/&gt;&amp;bull; Report Criteria, Date Filters &amp;amp; Export Requests&lt;br/&gt;&amp;bull; Database Backup / Restore Commands" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#93c5fd;strokeWidth=1;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;spacingTop=4;spacingBottom=4;fontSize=10.5;fontColor=#1e3a8a;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="340" y="108" width="390" height="82" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#15803d;strokeWidth=1.8;endArrow=block;endFill=1;endSize=8;exitX=0;exitY=0.083;exitDx=0;exitDy=0;entryX=1;entryY=0.77;entryDx=0;entryDy=0;" edge="1" parent="1" source="proc_0" target="ent_admin">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="710" y="355"/>
+              <mxPoint x="710" y="260"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow_2_card" value="&amp;bull; Daily Summary, Service &amp;amp; Performance Reports&lt;br/&gt;&amp;bull; Inventory &amp;amp; Financial Reports (PDF / Excel)&lt;br/&gt;&amp;bull; System Audit Logs &amp;amp; Backup Files" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#86efac;strokeWidth=1;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;spacingTop=4;spacingBottom=4;fontSize=10.5;fontColor=#14532d;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="340" y="272" width="350" height="68" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1d4ed8;strokeWidth=1.8;endArrow=block;endFill=1;endSize=8;exitX=1;exitY=0.25;exitDx=0;exitDy=0;entryX=0;entryY=0.433;entryDx=0;entryDy=0;" edge="1" parent="1" source="ent_reception" target="proc_0">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_3_card" value="&amp;bull; Customer &amp;amp; Vehicle Registration Details&lt;br/&gt;&amp;bull; Appointment Bookings, Updates &amp;amp; Cancellations&lt;br/&gt;&amp;bull; Job Card Creation, Mechanic Assignment &amp;amp; Closure" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#93c5fd;strokeWidth=1;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;spacingTop=4;spacingBottom=4;fontSize=10.5;fontColor=#1e3a8a;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="340" y="418" width="360" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#15803d;strokeWidth=1.8;endArrow=block;endFill=1;endSize=8;exitX=0;exitY=0.567;exitDx=0;exitDy=0;entryX=1;entryY=0.75;entryDx=0;entryDy=0;" edge="1" parent="1" source="proc_0" target="ent_reception">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_4_card" value="&amp;bull; Customer &amp;amp; Vehicle Search Results&lt;br/&gt;&amp;bull; Appointment Schedule &amp;amp; Slot Availability&lt;br/&gt;&amp;bull; Mechanic Availability &amp;amp; Live Job Card Status" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#86efac;strokeWidth=1;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;spacingTop=4;spacingBottom=4;fontSize=10.5;fontColor=#14532d;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="340" y="572" width="360" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1d4ed8;strokeWidth=1.8;endArrow=block;endFill=1;endSize=8;exitX=1;exitY=0.23;exitDx=0;exitDy=0;entryX=0;entryY=0.917;entryDx=0;entryDy=0;" edge="1" parent="1" source="ent_mechanic" target="proc_0">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="710" y="800"/>
+              <mxPoint x="710" y="705"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow_5_card" value="&amp;bull; Login Credentials&lt;br/&gt;&amp;bull; Repair Task Progress &amp;amp; Status Updates&lt;br/&gt;&amp;bull; Availability Status Updates" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#93c5fd;strokeWidth=1;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;spacingTop=4;spacingBottom=4;fontSize=10.5;fontColor=#1e3a8a;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="340" y="718" width="350" height="68" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#15803d;strokeWidth=1.8;endArrow=block;endFill=1;endSize=8;exitX=0.175;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.77;entryDx=0;entryDy=0;" edge="1" parent="1" source="proc_0" target="ent_mechanic">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="820" y="860"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow_6_card" value="&amp;bull; Assigned Job Cards &amp;amp; Repair Task Lists&lt;br/&gt;&amp;bull; Vehicle Details &amp;amp; Customer Complaints" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#86efac;strokeWidth=1;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;spacingTop=4;spacingBottom=4;fontSize=10.5;fontColor=#14532d;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="340" y="874" width="390" height="54" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1d4ed8;strokeWidth=1.8;endArrow=block;endFill=1;endSize=8;exitX=0;exitY=0.23;exitDx=0;exitDy=0;entryX=0.825;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="ent_inv_billing" target="proc_0">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1080" y="200"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow_7_card" value="&amp;bull; Item, Category &amp;amp; Supplier Purchase Invoices&lt;br/&gt;&amp;bull; Stock Balance Updates &amp;amp; Job Part Allocations&lt;br/&gt;&amp;bull; Bill Generation Requests &amp;amp; Discounts&lt;br/&gt;&amp;bull; Full &amp;amp; Installment Payment Entries" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#93c5fd;strokeWidth=1;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;spacingTop=4;spacingBottom=4;fontSize=10.5;fontColor=#1e3a8a;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1170" y="108" width="390" height="82" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_8" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#15803d;strokeWidth=1.8;endArrow=block;endFill=1;endSize=8;exitX=1;exitY=0.083;exitDx=0;exitDy=0;entryX=0;entryY=0.77;entryDx=0;entryDy=0;" edge="1" parent="1" source="proc_0" target="ent_inv_billing">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1190" y="355"/>
+              <mxPoint x="1190" y="260"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow_8_card" value="&amp;bull; Stock Balances, FIFO Costs &amp;amp; Danger List&lt;br/&gt;&amp;bull; Generated Bills / Printable Invoices&lt;br/&gt;&amp;bull; Payment Status &amp;amp; Due Payment Alerts" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#86efac;strokeWidth=1;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;spacingTop=4;spacingBottom=4;fontSize=10.5;fontColor=#14532d;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1210" y="272" width="350" height="68" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_9" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1d4ed8;strokeWidth=1.8;endArrow=block;endFill=1;endSize=8;exitX=0;exitY=0.25;exitDx=0;exitDy=0;entryX=1;entryY=0.433;entryDx=0;entryDy=0;" edge="1" parent="1" source="ent_supplier" target="proc_0">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_9_card" value="&amp;bull; Supplier Details &amp;amp; Contact Information&lt;br/&gt;&amp;bull; Purchase Invoices &amp;amp; Delivery Batch Details&lt;br/&gt;&amp;bull; Spare Parts Supply Quantities &amp;amp; Unit Costs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#93c5fd;strokeWidth=1;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;spacingTop=4;spacingBottom=4;fontSize=10.5;fontColor=#1e3a8a;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1200" y="418" width="360" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_10" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#15803d;strokeWidth=1.8;endArrow=block;endFill=1;endSize=8;exitX=1;exitY=0.567;exitDx=0;exitDy=0;entryX=0;entryY=0.75;entryDx=0;entryDy=0;" edge="1" parent="1" source="proc_0" target="ent_supplier">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_10_card" value="&amp;bull; Low-Stock / Restock Purchase Requirements&lt;br/&gt;&amp;bull; Supplier Purchase Order References" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#86efac;strokeWidth=1;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;spacingTop=4;spacingBottom=4;fontSize=10.5;fontColor=#14532d;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1200" y="572" width="360" height="54" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_11" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#1d4ed8;strokeWidth=1.8;endArrow=block;endFill=1;endSize=8;exitX=0;exitY=0.23;exitDx=0;exitDy=0;entryX=1;entryY=0.917;entryDx=0;entryDy=0;" edge="1" parent="1" source="ent_customer" target="proc_0">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1190" y="800"/>
+              <mxPoint x="1190" y="705"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow_11_card" value="&amp;bull; Personal &amp;amp; Vehicle Information&lt;br/&gt;&amp;bull; Appointment &amp;amp; Repair Service Requests&lt;br/&gt;&amp;bull; Full or Installment Bill Payments" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#93c5fd;strokeWidth=1;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;spacingTop=4;spacingBottom=4;fontSize=10.5;fontColor=#1e3a8a;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1210" y="718" width="350" height="68" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_12" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#15803d;strokeWidth=1.8;endArrow=block;endFill=1;endSize=8;exitX=0.825;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.77;entryDx=0;entryDy=0;" edge="1" parent="1" source="proc_0" target="ent_customer">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1080" y="860"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow_12_card" value="&amp;bull; Appointment Confirmation &amp;amp; Repair Status&lt;br/&gt;&amp;bull; Printed Bill / Invoice &amp;amp; Payment Receipt" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#86efac;strokeWidth=1;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;spacingTop=4;spacingBottom=4;fontSize=10.5;fontColor=#14532d;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1170" y="874" width="390" height="54" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend_box" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#94a3b8;strokeWidth=1.3;arcSize=6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="1005" width="1820" height="106" as="geometry"/>
+        </mxCell>
+        <mxCell id="leg_title" value="&lt;b&gt;Context Diagram (DFD Level 0) Legend &amp;amp; Boundary Notes&lt;/b&gt;" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="58" y="1013" width="450" height="22" as="geometry"/>
+        </mxCell>
+        <mxCell id="leg_sym_ent" value="External Entity" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=1.6;fontSize=10.5;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="60" y="1047" width="120" height="36" as="geometry"/>
+        </mxCell>
+        <mxCell id="leg_desc_ent" value="Person, role, or external party&lt;br/&gt;interacting with the system" style="text;html=1;align=left;verticalAlign=middle;fontSize=10.5;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="188" y="1045" width="195" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="leg_sym_proc" value="0: System Process" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#edf4fc;strokeColor=#1b365d;strokeWidth=1.8;fontSize=10.5;fontStyle=1;fontColor=#0f2442;" vertex="1" parent="1">
+          <mxGeometry x="405" y="1047" width="130" height="36" as="geometry"/>
+        </mxCell>
+        <mxCell id="leg_desc_proc" value="Single top-level system process&lt;br/&gt;(defines the system boundary)" style="text;html=1;align=left;verticalAlign=middle;fontSize=10.5;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="543" y="1045" width="195" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="leg_arr_in" value="" style="endArrow=block;endFill=1;endSize=8;strokeColor=#1d4ed8;strokeWidth=1.8;html=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="760" y="1065" as="sourcePoint"/>
+            <mxPoint x="840" y="1065" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="leg_desc_in" value="&lt;b&gt;Input Data Flow&lt;/b&gt;&lt;br/&gt;Data / requests sent into system" style="text;html=1;align=left;verticalAlign=middle;fontSize=10.5;fontColor=#1e3a8a;" vertex="1" parent="1">
+          <mxGeometry x="850" y="1045" width="195" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="leg_arr_out" value="" style="endArrow=block;endFill=1;endSize=8;strokeColor=#15803d;strokeWidth=1.8;html=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1060" y="1065" as="sourcePoint"/>
+            <mxPoint x="1140" y="1065" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="leg_desc_out" value="&lt;b&gt;Output Data Flow&lt;/b&gt;&lt;br/&gt;Information / bills / reports returned" style="text;html=1;align=left;verticalAlign=middle;fontSize=10.5;fontColor=#14532d;" vertex="1" parent="1">
+          <mxGeometry x="1150" y="1045" width="215" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="leg_note" value="&lt;b&gt;DFD Level-0 Rule:&lt;/b&gt; Internal SQLite data stores and sub-processes are intentionally omitted.&lt;br/&gt;Customer &amp;amp; Supplier interactions pass through counter staff in this offline desktop deployment." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#d6b656;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=8;fontSize=10.5;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="1385" y="1027" width="455" height="66" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

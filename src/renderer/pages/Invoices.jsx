@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react'
 import {
-  Search,
   CheckCircle2,
   Clock,
   AlertCircle,
@@ -13,10 +12,28 @@ import {
   Trash2,
   RotateCcw
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
 import { InvoicePrintView } from './InvoicePrintView'
 import { canPerformAction } from '../utils/actionPermissions'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input, SearchInput } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Alert } from '@/components/ui/alert'
+import { FilterChip } from '@/components/ui/filter-chip'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@/components/ui/table'
+import { cn } from '@/lib/utils'
 
 const LAST_METHOD_KEY = 'omega.lastPaymentMethod'
 const LAST_INVOICE_KEY = 'omega.lastInvoiceId'
@@ -74,11 +91,9 @@ export const Invoices = ({ initialSelectedInvoiceId = null, onSelectInvoiceId = 
   const [invoices, setInvoices] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
-  const [activeFilter, setActiveFilter] = useState('all') // 'all', 'dues', 'paid', 'partially_paid', 'unpaid', 'void'
+  const [activeFilter, setActiveFilter] = useState('all')
   const [lastPrintedInvoiceId, setLastPrintedInvoiceId] = useState(getStoredLastInvoiceId)
-  const [toast, setToast] = useState(null)
 
-  // Quick payment pad modal (supports 1 or 2 split tenders)
   const [paymentInvoice, setPaymentInvoice] = useState(null)
   const [paymentHistory, setPaymentHistory] = useState([])
   const [tenders, setTenders] = useState([{ amount: '', method: getStoredMethod(), referenceNo: '' }])
@@ -87,16 +102,19 @@ export const Invoices = ({ initialSelectedInvoiceId = null, onSelectInvoiceId = 
   const [paymentError, setPaymentError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Void invoice modal
   const [voidTarget, setVoidTarget] = useState(null)
   const [voidReason, setVoidReason] = useState('')
   const [voidError, setVoidError] = useState('')
 
   const showToast = (message, actions = []) => {
-    setToast({ message, actions })
-    setTimeout(() => {
-      setToast((prev) => (prev?.message === message ? null : prev))
-    }, 6000)
+    const opts = { duration: 6000 }
+    if (actions[0]) {
+      opts.action = { label: actions[0].label, onClick: actions[0].onClick }
+    }
+    if (actions[1]) {
+      opts.cancel = { label: actions[1].label, onClick: actions[1].onClick }
+    }
+    toast.success(message, opts)
   }
 
   useEffect(() => {
@@ -130,7 +148,6 @@ export const Invoices = ({ initialSelectedInvoiceId = null, onSelectInvoiceId = 
     }
   }, [search, selectedInvoiceId])
 
-  // Hotkeys 1..4 for payment method on active tender when not typing in text/number field (or Alt+1..4 anytime)
   useEffect(() => {
     if (!paymentInvoice) return
     const onKeyDown = (e) => {
@@ -325,7 +342,6 @@ export const Invoices = ({ initialSelectedInvoiceId = null, onSelectInvoiceId = 
     )
   }
 
-  // Summary metrics excluding void invoices
   const nonVoidInvoices = invoices.filter((inv) => inv.paymentStatus !== 'void')
   const outstandingInvoices = nonVoidInvoices.filter(
     (inv) => (inv.paymentStatus === 'unpaid' || inv.paymentStatus === 'partially_paid') && inv.balance > 0
@@ -350,292 +366,190 @@ export const Invoices = ({ initialSelectedInvoiceId = null, onSelectInvoiceId = 
       : nonVoidInvoices[0]?.id || null
 
   return (
-    <div className="content-scrollable">
-      {toast && (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: '22px',
-            right: '24px',
-            zIndex: 1200,
-            background: '#152033',
-            color: '#FFFFFF',
-            padding: '10px 14px',
-            borderRadius: '8px',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.22)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            fontSize: '13px'
-          }}
-        >
-          <CheckCircle2 size={16} color="#34D399" />
-          <span>{toast.message}</span>
-          {toast.actions?.map((act, idx) => (
-            <button
-              key={idx}
-              type="button"
-              className="btn btn-primary btn-sm"
-              style={{ padding: '2px 8px' }}
-              onClick={() => {
-                setToast(null)
-                act.onClick()
-              }}
-            >
-              {act.label}
-            </button>
-          ))}
-        </div>
-      )}
-
+    <div className="flex-1 overflow-y-auto px-8 pt-6 pb-10">
       {/* KPI Summary Strip */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '14px', marginBottom: '16px' }}>
-        <div className="card" style={{ padding: '14px 18px' }}>
-          <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-            Total Outstanding Receivables
-          </div>
-          <div style={{ fontSize: '22px', fontWeight: 800, color: totalOutstanding > 0 ? 'var(--danger)' : 'var(--success-text)', marginTop: '4px' }}>
-            Rs. {totalOutstanding.toLocaleString()}
-          </div>
-        </div>
-        <div className="card" style={{ padding: '14px 18px' }}>
-          <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-            Outstanding Invoices
-          </div>
-          <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
-            {outstandingInvoices.length}
-          </div>
-        </div>
-        <div className="card" style={{ padding: '14px 18px' }}>
-          <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-            Total Collected (Active Invoices)
-          </div>
-          <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--success-text)', marginTop: '4px' }}>
-            Rs. {totalCollected.toLocaleString()}
-          </div>
-        </div>
+      <div className="mb-4 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+        <Card>
+          <CardContent className="px-4.5 py-3.5">
+            <div className="text-[11px] font-bold uppercase text-muted-foreground">
+              Total Outstanding Receivables
+            </div>
+            <div
+              className={cn(
+                'mt-1 text-[22px] font-extrabold',
+                totalOutstanding > 0 ? 'text-danger' : 'text-success-foreground'
+              )}
+            >
+              Rs. {totalOutstanding.toLocaleString()}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="px-4.5 py-3.5">
+            <div className="text-[11px] font-bold uppercase text-muted-foreground">
+              Outstanding Invoices
+            </div>
+            <div className="mt-1 text-[22px] font-extrabold text-foreground">
+              {outstandingInvoices.length}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="px-4.5 py-3.5">
+            <div className="text-[11px] font-bold uppercase text-muted-foreground">
+              Total Collected (Active Invoices)
+            </div>
+            <div className="mt-1 text-[22px] font-extrabold text-success-foreground">
+              Rs. {totalCollected.toLocaleString()}
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* On-screen Void & Job Cancellation Workflow Note */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          padding: '10px 14px',
-          marginBottom: '14px',
-          background: '#F8FAFC',
-          border: '1px solid var(--border-color)',
-          borderRadius: 'var(--radius-md)',
-          fontSize: '12px',
-          color: 'var(--text-muted)'
-        }}
-      >
-        <Info size={14} color="var(--primary)" style={{ flexShrink: 0 }} />
+      <div className="mb-3.5 flex items-center gap-2 rounded-[10px] border border-border bg-[#F8FAFC] px-3.5 py-2.5 text-[12px] text-muted-foreground">
+        <Info size={14} className="shrink-0 text-primary" />
         <span>
-          <strong>Billing &amp; Void Workflow:</strong> Invoices are generated from completed Job Cards (cancelled tasks are excluded). To undo an unpaid invoice, an Admin must <strong>void the invoice first</strong>, then cancel the Job Card if spare parts need to be restored to FIFO stock.
+          <strong className="text-foreground">Billing &amp; Void Workflow:</strong> Invoices are generated from completed Job Cards (cancelled tasks are excluded). To undo an unpaid invoice, an Admin must <strong className="text-foreground">void the invoice first</strong>, then cancel the Job Card if spare parts need to be restored to FIFO stock.
         </span>
       </div>
 
       {/* Top Toolbar */}
-      <div className="toolbar">
-        <div className="search-input-wrap">
-          <span className="search-icon"><Search size={14} /></span>
-          <input
-            type="text"
-            className="search-input"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by invoice no, job no, customer, vehicle..."
-          />
-        </div>
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3.5">
+        <SearchInput
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by invoice no, job no, customer, vehicle..."
+        />
         {reprintCandidateId && (
-          <button
-            type="button"
-            className="btn btn-secondary"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-            onClick={() => setSelectedInvoiceId(reprintCandidateId)}
-          >
+          <Button variant="secondary" onClick={() => setSelectedInvoiceId(reprintCandidateId)}>
             <RotateCcw size={14} />
             <span>Reprint Last</span>
-          </button>
+          </Button>
         )}
       </div>
 
       {/* Filter Chips */}
-      <div className="toolbar" style={{ marginBottom: '14px' }}>
-        <div className="filter-chips">
-          <button
-            type="button"
-            className={`chip ${activeFilter === 'all' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('all')}
-          >
-            All Invoices <span className="chip-count">{invoices.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${activeFilter === 'dues' ? 'active' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-            onClick={() => setActiveFilter('dues')}
-          >
-            <AlertCircle size={13} color="var(--danger)" />
-            <span>Outstanding Dues</span>
-            <span className="chip-count">{outstandingInvoices.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${activeFilter === 'paid' ? 'active' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-            onClick={() => setActiveFilter('paid')}
-          >
-            <CheckCircle2 size={13} color="var(--success)" />
-            <span>Paid</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${activeFilter === 'partially_paid' ? 'active' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-            onClick={() => setActiveFilter('partially_paid')}
-          >
-            <Clock size={13} color="var(--warning)" />
-            <span>Partially Paid</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${activeFilter === 'unpaid' ? 'active' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-            onClick={() => setActiveFilter('unpaid')}
-          >
-            <AlertCircle size={13} color="var(--danger)" />
-            <span>Unpaid / Pending</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${activeFilter === 'void' ? 'active' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-            onClick={() => setActiveFilter('void')}
-          >
-            <Ban size={13} color="var(--text-muted)" />
-            <span>Voided</span>
-            <span className="chip-count">{voidCount}</span>
-          </button>
-        </div>
+      <div className="mb-3.5 flex flex-wrap items-center gap-2">
+        <FilterChip active={activeFilter === 'all'} count={invoices.length} onClick={() => setActiveFilter('all')}>
+          All Invoices
+        </FilterChip>
+        <FilterChip active={activeFilter === 'dues'} count={outstandingInvoices.length} onClick={() => setActiveFilter('dues')}>
+          <AlertCircle size={13} className={activeFilter === 'dues' ? 'text-white' : 'text-danger'} />
+          <span>Outstanding Dues</span>
+        </FilterChip>
+        <FilterChip active={activeFilter === 'paid'} onClick={() => setActiveFilter('paid')}>
+          <CheckCircle2 size={13} className={activeFilter === 'paid' ? 'text-white' : 'text-success'} />
+          <span>Paid</span>
+        </FilterChip>
+        <FilterChip active={activeFilter === 'partially_paid'} onClick={() => setActiveFilter('partially_paid')}>
+          <Clock size={13} className={activeFilter === 'partially_paid' ? 'text-white' : 'text-warning'} />
+          <span>Partially Paid</span>
+        </FilterChip>
+        <FilterChip active={activeFilter === 'unpaid'} onClick={() => setActiveFilter('unpaid')}>
+          <AlertCircle size={13} className={activeFilter === 'unpaid' ? 'text-white' : 'text-danger'} />
+          <span>Unpaid / Pending</span>
+        </FilterChip>
+        <FilterChip active={activeFilter === 'void'} count={voidCount} onClick={() => setActiveFilter('void')}>
+          <Ban size={13} className={activeFilter === 'void' ? 'text-white' : 'text-muted-foreground'} />
+          <span>Voided</span>
+        </FilterChip>
       </div>
 
       {/* Invoices Table */}
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+      <Card className="overflow-hidden">
         {loading ? (
-          <div style={{ padding: '36px', textAlign: 'center', color: 'var(--text-muted)' }}>
-            Loading invoices...
+          <div className="space-y-3 p-6">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-2/3" />
           </div>
         ) : filteredInvoices.length === 0 ? (
-          <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
+          <div className="p-10 text-center text-[13px] text-muted-foreground">
             No invoice records found for this view.
           </div>
         ) : (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Invoice No</th>
-                <th>Job ID</th>
-                <th>Customer</th>
-                <th>Vehicle No</th>
-                <th>Total Bill</th>
-                <th>Amount Paid</th>
-                <th>Balance Due</th>
-                <th>Status</th>
-                <th>Issued Date</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredInvoices.map((inv) => {
-                const isVoid = inv.paymentStatus === 'void'
-                const daysAge = getDaysSinceIssued(inv.issuedAt)
-                return (
-                  <tr key={inv.id} style={isVoid ? { opacity: 0.68 } : undefined}>
-                    <td style={{ fontWeight: 800, color: 'var(--primary)' }}>{inv.invoiceNo}</td>
-                    <td style={{ fontWeight: 600 }}>{inv.jobNo}</td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{inv.customerName}</div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{inv.customerPhone}</div>
-                    </td>
-                    <td>
-                      <span style={{ fontWeight: 700 }}>{inv.registrationNo}</span>
-                    </td>
-                    <td style={{ fontWeight: 800 }}>Rs. {inv.total.toLocaleString()}</td>
-                    <td style={{ color: 'var(--success-text)', fontWeight: 600 }}>
-                      Rs. {inv.amountPaid.toLocaleString()}
-                    </td>
-                    <td style={{ color: !isVoid && inv.balance > 0 ? 'var(--danger)' : 'var(--text-muted)', fontWeight: 700 }}>
-                      {isVoid ? '—' : `Rs. ${inv.balance.toLocaleString()}`}
-                    </td>
-                    <td><Badge status={inv.paymentStatus} /></td>
-                    <td style={{ color: 'var(--text-muted)', fontSize: '12px' }}>
-                      <div>{inv.issuedAt ? inv.issuedAt.slice(0, 10) : '—'}</div>
-                      {!isVoid && inv.balance > 0 && (
-                        <div style={{ fontSize: '10px', color: daysAge > 7 ? 'var(--danger)' : 'var(--text-muted)' }}>
-                          {daysAge === 0 ? 'Today' : `${daysAge}d ago`}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                          onClick={() => setSelectedInvoiceId(inv.id)}
-                          title="Open print / view"
-                        >
-                          <Printer size={13} />
-                          <span>Print / View</span>
-                        </button>
-                        {canRecordPayment && !isVoid && inv.balance > 0 && (
-                          <button
-                            type="button"
-                            className="btn btn-success btn-sm"
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                            onClick={() => openQuickPayment(inv)}
-                          >
-                            <CreditCard size={13} />
-                            <span>Pay</span>
-                          </button>
-                        )}
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Invoice No</TableHead>
+                  <TableHead>Job ID</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Vehicle No</TableHead>
+                  <TableHead>Total Bill</TableHead>
+                  <TableHead>Amount Paid</TableHead>
+                  <TableHead>Balance Due</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Issued Date</TableHead>
+                  <TableHead>Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredInvoices.map((inv) => {
+                  const isVoid = inv.paymentStatus === 'void'
+                  const daysAge = getDaysSinceIssued(inv.issuedAt)
+                  return (
+                    <TableRow key={inv.id} className={isVoid ? 'opacity-68' : undefined}>
+                      <TableCell className="font-extrabold text-primary">{inv.invoiceNo}</TableCell>
+                      <TableCell className="font-semibold">{inv.jobNo}</TableCell>
+                      <TableCell>
+                        <div className="font-semibold">{inv.customerName}</div>
+                        <div className="text-[11px] text-muted-foreground">{inv.customerPhone}</div>
+                      </TableCell>
+                      <TableCell className="font-bold">{inv.registrationNo}</TableCell>
+                      <TableCell className="font-extrabold">Rs. {inv.total.toLocaleString()}</TableCell>
+                      <TableCell className="font-semibold text-success-foreground">
+                        Rs. {inv.amountPaid.toLocaleString()}
+                      </TableCell>
+                      <TableCell className={cn('font-bold', !isVoid && inv.balance > 0 ? 'text-danger' : 'text-muted-foreground')}>
+                        {isVoid ? '—' : `Rs. ${inv.balance.toLocaleString()}`}
+                      </TableCell>
+                      <TableCell><Badge status={inv.paymentStatus} /></TableCell>
+                      <TableCell className="text-[12px] text-muted-foreground">
+                        <div>{inv.issuedAt ? inv.issuedAt.slice(0, 10) : '—'}</div>
                         {!isVoid && inv.balance > 0 && (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                            title="Copy payment reminder"
-                            onClick={() => handleCopyReminder(inv)}
-                          >
-                            <Copy size={12} />
-                            <span>Copy Reminder</span>
-                          </button>
+                          <div className={cn('text-[10px]', daysAge > 7 ? 'text-danger' : 'text-muted-foreground')}>
+                            {daysAge === 0 ? 'Today' : `${daysAge}d ago`}
+                          </div>
                         )}
-                        {canVoidInvoice && inv.paymentStatus === 'unpaid' && inv.amountPaid === 0 && (
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                            onClick={() => openVoidModal(inv)}
-                          >
-                            <Ban size={13} />
-                            <span>Void</span>
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Button size="sm" onClick={() => setSelectedInvoiceId(inv.id)} title="Open print / view">
+                            <Printer size={13} />
+                            <span>Print / View</span>
+                          </Button>
+                          {canRecordPayment && !isVoid && inv.balance > 0 && (
+                            <Button size="sm" variant="success" onClick={() => openQuickPayment(inv)}>
+                              <CreditCard size={13} />
+                              <span>Pay</span>
+                            </Button>
+                          )}
+                          {!isVoid && inv.balance > 0 && (
+                            <Button size="sm" variant="secondary" title="Copy payment reminder" onClick={() => handleCopyReminder(inv)}>
+                              <Copy size={12} />
+                              <span>Copy Reminder</span>
+                            </Button>
+                          )}
+                          {canVoidInvoice && inv.paymentStatus === 'unpaid' && inv.amountPaid === 0 && (
+                            <Button size="sm" variant="destructive" onClick={() => openVoidModal(inv)}>
+                              <Ban size={13} />
+                              <span>Void</span>
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </div>
         )}
-      </div>
+      </Card>
 
-      {/* Quick Payment Pad & Installments Modal (UX-04) */}
+      {/* Quick Payment Pad & Installments Modal */}
       {paymentInvoice && (
         <Modal
           isOpen={true}
@@ -644,97 +558,65 @@ export const Invoices = ({ initialSelectedInvoiceId = null, onSelectInvoiceId = 
           onClose={() => setPaymentInvoice(null)}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setPaymentInvoice(null)}
-                disabled={isSubmitting}
-              >
+              <Button variant="secondary" onClick={() => setPaymentInvoice(null)} disabled={isSubmitting}>
                 Cancel
-              </button>
-              <button
-                type="submit"
-                form="payment-pad-form"
-                className="btn btn-primary"
-                disabled={isSubmitting}
-              >
+              </Button>
+              <Button type="submit" form="payment-pad-form" disabled={isSubmitting}>
                 {isSubmitting ? 'Recording...' : `Record Rs. ${totalTenderAmount.toLocaleString()}`}
-              </button>
+              </Button>
             </>
           }
         >
-          {paymentError && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '12px' }}>
-              {paymentError}
-            </div>
-          )}
+          {paymentError && <Alert variant="destructive" className="mb-3">{paymentError}</Alert>}
 
-          <div style={{ padding: '12px', background: 'var(--bg-main)', borderRadius: 'var(--radius-md)', marginBottom: '14px', fontSize: '13px', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
+          <div className="mb-3.5 grid grid-cols-3 gap-2.5 rounded-[10px] bg-background p-3 text-[13px]">
             <div>
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Total Bill</div>
+              <div className="text-[11px] text-muted-foreground">Total Bill</div>
               <strong>Rs. {paymentInvoice.total.toLocaleString()}</strong>
             </div>
             <div>
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Paid So Far</div>
-              <strong style={{ color: 'var(--success-text)' }}>Rs. {paymentInvoice.amountPaid.toLocaleString()}</strong>
+              <div className="text-[11px] text-muted-foreground">Paid So Far</div>
+              <strong className="text-success-foreground">Rs. {paymentInvoice.amountPaid.toLocaleString()}</strong>
             </div>
             <div>
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Balance Due</div>
-              <strong style={{ color: 'var(--danger)', fontSize: '15px' }}>Rs. {paymentInvoice.balance.toLocaleString()}</strong>
+              <div className="text-[11px] text-muted-foreground">Balance Due</div>
+              <strong className="text-[15px] text-danger">Rs. {paymentInvoice.balance.toLocaleString()}</strong>
             </div>
           </div>
 
-          <form id="payment-pad-form" onSubmit={handleQuickPaymentSubmit}>
-            {/* Quick amount presets for the focused tender row */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '6px' }}>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickAmountPreset('full')}>
-                  Full
-                </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickAmountPreset(5000)}>
-                  5,000
-                </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickAmountPreset(10000)}>
-                  10,000
-                </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleQuickAmountPreset(20000)}>
-                  20,000
-                </button>
+          <form id="payment-pad-form" onSubmit={handleQuickPaymentSubmit} className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                <Button size="sm" variant="secondary" onClick={() => handleQuickAmountPreset('full')}>Full</Button>
+                <Button size="sm" variant="secondary" onClick={() => handleQuickAmountPreset(5000)}>5,000</Button>
+                <Button size="sm" variant="secondary" onClick={() => handleQuickAmountPreset(10000)}>10,000</Button>
+                <Button size="sm" variant="secondary" onClick={() => handleQuickAmountPreset(20000)}>20,000</Button>
               </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                onClick={handleToggleSplitTender}
-              >
+              <Button size="sm" variant="secondary" onClick={handleToggleSplitTender}>
                 {tenders.length >= 2 ? <Trash2 size={12} /> : <Plus size={12} />}
                 <span>{tenders.length >= 2 ? 'Single Payment' : 'Split Tender (2nd Method)'}</span>
-              </button>
+              </Button>
             </div>
 
             {tenders.map((t, idx) => (
               <div
                 key={idx}
                 onClick={() => setActiveTenderIdx(idx)}
-                style={{
-                  padding: '12px',
-                  marginBottom: '10px',
-                  borderRadius: 'var(--radius-md)',
-                  border: activeTenderIdx === idx ? '1px solid var(--primary)' : '1px solid var(--border-color)',
-                  background: activeTenderIdx === idx ? '#F8FAFF' : '#FFFFFF'
-                }}
+                className={cn(
+                  'rounded-[10px] border p-3 transition-colors',
+                  activeTenderIdx === idx ? 'border-primary bg-[#F8FAFF]' : 'border-border bg-card'
+                )}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                  <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-main)' }}>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[12px] font-bold text-foreground">
                     {tenders.length > 1 ? `Tender #${idx + 1}` : 'Payment Tender'}
                   </span>
-                  <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                  <div className="flex flex-wrap gap-1">
                     {PAYMENT_METHODS.map((m) => (
-                      <button
+                      <FilterChip
                         key={m.label}
-                        type="button"
-                        className={`chip ${t.method === m.label ? 'active' : ''}`}
-                        style={{ padding: '4px 10px', fontSize: '11px' }}
+                        active={t.method === m.label}
+                        className="px-2.5 py-1 text-[11px]"
                         onClick={(ev) => {
                           ev.stopPropagation()
                           setActiveTenderIdx(idx)
@@ -742,18 +624,17 @@ export const Invoices = ({ initialSelectedInvoiceId = null, onSelectInvoiceId = 
                         }}
                       >
                         {m.short}
-                      </button>
+                      </FilterChip>
                     ))}
                   </div>
                 </div>
 
-                <div className="form-row">
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label">Amount (Rs.) <span className="req">*</span></label>
-                    <input
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label required>Amount (Rs.)</Label>
+                    <Input
                       type="number"
                       step="any"
-                      className="form-input"
                       value={t.amount}
                       onFocus={() => setActiveTenderIdx(idx)}
                       onChange={(e) => updateTender(idx, 'amount', e.target.value)}
@@ -761,11 +642,10 @@ export const Invoices = ({ initialSelectedInvoiceId = null, onSelectInvoiceId = 
                       autoFocus={idx === 0}
                     />
                   </div>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label className="form-label">Reference No.</label>
-                    <input
+                  <div>
+                    <Label>Reference No.</Label>
+                    <Input
                       type="text"
-                      className="form-input"
                       value={t.referenceNo}
                       onFocus={() => setActiveTenderIdx(idx)}
                       onChange={(e) => updateTender(idx, 'referenceNo', e.target.value)}
@@ -776,74 +656,73 @@ export const Invoices = ({ initialSelectedInvoiceId = null, onSelectInvoiceId = 
               </div>
             ))}
 
-            {/* Cash Received & Live Change Calculator */}
             {cashTenderTotal > 0 && (
-              <div style={{ display: 'flex', gap: '12px', alignItems: 'center', padding: '10px 12px', background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 'var(--radius-md)', marginBottom: '10px' }}>
-                <div style={{ flex: 1 }}>
-                  <label className="form-label" style={{ marginBottom: '2px', fontSize: '11px' }}>Cash Received (for change calculation)</label>
-                  <input
+              <div className="flex items-center gap-3 rounded-[10px] border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2.5">
+                <div className="flex-1">
+                  <Label className="mb-1 text-[11px]">Cash Received (for change calculation)</Label>
+                  <Input
                     type="number"
                     step="any"
-                    className="form-input"
                     value={cashReceived}
                     onChange={(e) => setCashReceived(e.target.value)}
                     placeholder={`e.g. ${cashTenderTotal}`}
                   />
                 </div>
-                <div style={{ textAlign: 'right', minWidth: '140px' }}>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Change</div>
-                  <strong style={{ fontSize: '16px', color: '#15803D' }}>
+                <div className="min-w-[140px] text-right">
+                  <div className="text-[11px] text-muted-foreground">Change</div>
+                  <strong className="text-[16px] text-[#15803D]">
                     Rs. {cashChange !== null ? cashChange.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
                   </strong>
                 </div>
               </div>
             )}
 
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between' }}>
+            <div className="flex flex-wrap justify-between gap-2 text-[11px] text-muted-foreground">
               <span>Hotkeys: Alt+1 Cash • Alt+2 Card • Alt+3 Transfer • Enter to record</span>
               <span>
                 Remaining after payment:{' '}
-                <strong>
+                <strong className="text-foreground">
                   Rs. {Math.max(0, roundMoney(paymentInvoice.balance - totalTenderAmount)).toLocaleString()}
                 </strong>
               </span>
             </div>
           </form>
 
-          {/* Installment History */}
           {paymentHistory.length > 0 && (
-            <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--border-color)' }}>
-              <div style={{ fontSize: '12px', fontWeight: 700, marginBottom: '8px', color: 'var(--text-main)' }}>
+            <div className="mt-4 border-t border-border pt-3">
+              <div className="mb-2 text-[12px] font-bold text-foreground">
                 Previous Installments ({paymentHistory.length})
               </div>
-              <table className="data-table" style={{ fontSize: '12px' }}>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Method</th>
-                    <th>Ref</th>
-                    <th>Recorded By</th>
-                    <th style={{ textAlign: 'right' }}>Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paymentHistory.map((p) => (
-                    <tr key={p.id}>
-                      <td>{p.paymentDate ? p.paymentDate.slice(0, 10) : '—'}</td>
-                      <td>{p.paymentMethod}</td>
-                      <td>{p.referenceNo || '—'}</td>
-                      <td>{p.recordedByName || 'System'}</td>
-                      <td style={{ textAlign: 'right', fontWeight: 700 }}>Rs. {p.amount.toLocaleString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="overflow-x-auto rounded-[8px] border border-border">
+                <Table className="text-[12px]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Method</TableHead>
+                      <TableHead>Ref</TableHead>
+                      <TableHead>Recorded By</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paymentHistory.map((p) => (
+                      <TableRow key={p.id}>
+                        <TableCell>{p.paymentDate ? p.paymentDate.slice(0, 10) : '—'}</TableCell>
+                        <TableCell>{p.paymentMethod}</TableCell>
+                        <TableCell>{p.referenceNo || '—'}</TableCell>
+                        <TableCell>{p.recordedByName || 'System'}</TableCell>
+                        <TableCell className="text-right font-bold">Rs. {p.amount.toLocaleString()}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </div>
           )}
         </Modal>
       )}
 
-      {/* Void Invoice Modal (Admin Only) */}
+      {/* Void Invoice Modal */}
       {voidTarget && (
         <Modal
           isOpen={true}
@@ -851,38 +730,23 @@ export const Invoices = ({ initialSelectedInvoiceId = null, onSelectInvoiceId = 
           onClose={() => setVoidTarget(null)}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setVoidTarget(null)}
-                disabled={isSubmitting}
-              >
+              <Button variant="secondary" onClick={() => setVoidTarget(null)} disabled={isSubmitting}>
                 Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={handleVoidSubmit}
-                disabled={isSubmitting}
-              >
+              </Button>
+              <Button variant="destructive" onClick={handleVoidSubmit} disabled={isSubmitting}>
                 {isSubmitting ? 'Voiding...' : 'Confirm Void Invoice'}
-              </button>
+              </Button>
             </>
           }
         >
-          {voidError && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '12px' }}>
-              {voidError}
-            </div>
-          )}
-          <div style={{ background: '#FEF3C7', border: '1px solid #FCD34D', borderRadius: '6px', padding: '10px 12px', marginBottom: '14px', fontSize: '12px', color: '#92400E' }}>
+          {voidError && <Alert variant="destructive" className="mb-3">{voidError}</Alert>}
+          <Alert variant="warning" className="mb-3.5 border-[#FCD34D] bg-[#FEF3C7] text-[#92400E]">
             <strong>Void &amp; Re-issue Workflow:</strong> Voiding marks <strong>{voidTarget.invoiceNo}</strong> permanently void and writes an audit record. If the repair order must be undone, cancel Job Card <strong>{voidTarget.jobNo}</strong> afterwards to restore consumed FIFO stock.
-          </div>
+          </Alert>
           <form onSubmit={handleVoidSubmit}>
-            <div className="form-group">
-              <label className="form-label">Void Reason (min 5 characters) <span className="req">*</span></label>
-              <textarea
-                className="form-textarea"
+            <div>
+              <Label required>Void Reason (min 5 characters)</Label>
+              <Textarea
                 rows={3}
                 value={voidReason}
                 onChange={(e) => setVoidReason(e.target.value)}

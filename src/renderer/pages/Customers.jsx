@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react'
 import {
-  Search,
   Plus,
   ArrowRight,
   Pencil,
@@ -12,10 +11,45 @@ import {
   ClipboardList,
   MapPin
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Modal } from '../components/Modal'
 import { Badge } from '../components/Badge'
+import { useConfirm } from '../components/ConfirmProvider'
 import { canPerformAction } from '../utils/actionPermissions'
 import { validateCustomerInputs } from '../utils/customerValidation'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input, SearchInput } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Alert } from '@/components/ui/alert'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@/components/ui/table'
+import { cn } from '@/lib/utils'
+
+const VEHICLE_TYPES = [
+  'Sedan / Car',
+  'SUV / Crossover',
+  'Hatchback',
+  'Van / MPV',
+  'Pickup / Lorry',
+  'Motorcycle',
+  'Other'
+]
 
 const EMPTY_VEHICLE_FORM = {
   registrationNo: '',
@@ -30,12 +64,12 @@ const EMPTY_VEHICLE_FORM = {
 }
 
 export const Customers = ({ onNavigateToJob, currentUser = null }) => {
+  const confirm = useConfirm()
   const [activeUser, setActiveUser] = useState(currentUser)
   const [customers, setCustomers] = useState([])
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
 
-  // Modals state
   const [isAddCustomerOpen, setIsAddCustomerOpen] = useState(false)
   const [isVehicleModalOpen, setIsVehicleModalOpen] = useState(false)
   const [editingVehicle, setEditingVehicle] = useState(null)
@@ -43,7 +77,6 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
   const [customerDetail, setCustomerDetail] = useState(null)
   const [editingCustomer, setEditingCustomer] = useState(null)
 
-  // Forms state
   const [customerForm, setCustomerForm] = useState({
     fullName: '',
     phone: '',
@@ -54,7 +87,6 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
   })
 
   const [vehicleForm, setVehicleForm] = useState(EMPTY_VEHICLE_FORM)
-
   const [formError, setFormError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -127,6 +159,7 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
       setIsAddCustomerOpen(false)
       setDuplicateDialog(null)
       setCustomerForm({ fullName: '', phone: '', alternatePhone: '', email: '', address: '', notes: '' })
+      toast.success('Customer saved.')
       await loadCustomers()
       if (res?.id) {
         openCustomerDetail(res.id)
@@ -168,6 +201,7 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
 
       setEditingCustomer(null)
       setDuplicateDialog(null)
+      toast.success('Customer information updated.')
       await loadCustomers()
       if (editingCustomer?.id) {
         openCustomerDetail(editingCustomer.id)
@@ -215,11 +249,13 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
       setIsSubmitting(true)
       if (editingVehicle) {
         await window.omega.vehicles.update(editingVehicle.id, vehicleForm)
+        toast.success('Vehicle updated.')
       } else {
         await window.omega.vehicles.create({
           ...vehicleForm,
           customerId: customerDetail.id
         })
+        toast.success('Vehicle registered.')
       }
       setIsVehicleModalOpen(false)
       setEditingVehicle(null)
@@ -234,57 +270,57 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
   }
 
   const handleDeleteVehicle = async (v) => {
-    if (!window.confirm(`Delete vehicle ${v.registrationNo}? This is only possible if no job cards exist.`)) {
-      return
-    }
+    const ok = await confirm({
+      title: `Delete Vehicle ${v.registrationNo}?`,
+      description: `Delete vehicle ${v.registrationNo}? This is only possible if no job cards exist.`,
+      confirmText: 'Delete Vehicle',
+      variant: 'destructive'
+    })
+    if (!ok) return
     try {
       await window.omega.vehicles.remove(v.id)
+      toast.success(`Vehicle ${v.registrationNo} deleted.`)
       loadCustomers()
       openCustomerDetail(customerDetail.id)
     } catch (err) {
-      alert(err.message || 'Cannot delete vehicle.')
+      toast.error(err.message || 'Cannot delete vehicle.')
     }
   }
 
   return (
-    <div className="content-scrollable">
+    <div className="flex-1 overflow-y-auto px-8 pt-6 pb-10">
       {/* Toolbar */}
-      <div className="toolbar">
-        <div className="search-input-wrap">
-          <span className="search-icon"><Search size={14} /></span>
-          <input
-            type="text"
-            className="search-input"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by customer name, phone, or vehicle no..."
-          />
-        </div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3.5">
+        <SearchInput
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by customer name, phone, or vehicle no..."
+        />
         {canEdit && (
-          <button
-            type="button"
-            className="btn btn-primary"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          <Button
             onClick={() => {
               setFormError('')
+              setFieldErrors({})
               setCustomerForm({ fullName: '', phone: '', alternatePhone: '', email: '', address: '', notes: '' })
               setIsAddCustomerOpen(true)
             }}
           >
             <Plus size={15} />
             <span>Add New Customer</span>
-          </button>
+          </Button>
         )}
       </div>
 
       {/* Main Table */}
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+      <Card className="overflow-hidden">
         {loading ? (
-          <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)' }}>
-            Loading customer records...
+          <div className="space-y-3 p-6">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-2/3" />
           </div>
         ) : customers.length === 0 ? (
-          <div style={{ padding: '36px', textAlign: 'center', color: 'var(--text-muted)' }}>
+          <div className="p-9 text-center text-[13px] text-muted-foreground">
             {search
               ? 'No customers found matching your search.'
               : canEdit
@@ -292,65 +328,62 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
                 : 'No customer records found.'}
           </div>
         ) : (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Customer Name</th>
-                <th>Phone Number</th>
-                <th>Email</th>
-                <th>Address</th>
-                <th>Vehicles</th>
-                <th>Jobs History</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {customers.map((c) => (
-                <tr key={c.id}>
-                  <td>
-                    <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{c.fullName}</div>
-                    {c.notes && <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{c.notes}</div>}
-                  </td>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{c.phone}</div>
-                    {c.alternatePhone && (
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Alt: {c.alternatePhone}</div>
-                    )}
-                  </td>
-                  <td style={{ color: 'var(--text-muted)' }}>{c.email || '—'}</td>
-                  <td style={{ color: 'var(--text-muted)' }}>{c.address || '—'}</td>
-                  <td>
-                    <span style={{ fontWeight: 700, color: 'var(--primary)' }}>
-                      {c.vehicleCount} {c.vehicleCount === 1 ? 'vehicle' : 'vehicles'}
-                    </span>
-                  </td>
-                  <td>
-                    <span style={{ fontWeight: 600 }}>{c.jobCount} jobs</span>
-                    {c.lastServiceDate && (
-                      <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                        Last: {c.lastServiceDate.slice(0, 10)}
-                      </div>
-                    )}
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                      onClick={() => openCustomerDetail(c.id)}
-                    >
-                      <span>View Profile</span>
-                      <ArrowRight size={13} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Customer Name</TableHead>
+                  <TableHead>Phone Number</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Address</TableHead>
+                  <TableHead>Vehicles</TableHead>
+                  <TableHead>Jobs History</TableHead>
+                  <TableHead>Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {customers.map((c) => (
+                  <TableRow key={c.id}>
+                    <TableCell>
+                      <div className="font-bold text-foreground">{c.fullName}</div>
+                      {c.notes && <div className="text-[11px] text-muted-foreground">{c.notes}</div>}
+                    </TableCell>
+                    <TableCell>
+                      <div className="font-semibold">{c.phone}</div>
+                      {c.alternatePhone && (
+                        <div className="text-[11px] text-muted-foreground">Alt: {c.alternatePhone}</div>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">{c.email || '—'}</TableCell>
+                    <TableCell className="text-muted-foreground">{c.address || '—'}</TableCell>
+                    <TableCell>
+                      <span className="font-bold text-primary">
+                        {c.vehicleCount} {c.vehicleCount === 1 ? 'vehicle' : 'vehicles'}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <span className="font-semibold">{c.jobCount} jobs</span>
+                      {c.lastServiceDate && (
+                        <div className="text-[10px] text-muted-foreground">
+                          Last: {c.lastServiceDate.slice(0, 10)}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Button size="sm" variant="secondary" onClick={() => openCustomerDetail(c.id)}>
+                        <span>View Profile</span>
+                        <ArrowRight size={13} />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
-      </div>
+      </Card>
 
-      {/* Customer Detail Drawer / Modal */}
+      {/* Customer Detail Modal */}
       {customerDetail && (
         <Modal
           isOpen={true}
@@ -362,12 +395,12 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
           }}
           footer={
             canEdit ? (
-              <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              <div className="flex w-full justify-between">
+                <Button
+                  variant="secondary"
                   onClick={() => {
+                    setFormError('')
+                    setFieldErrors({})
                     setEditingCustomer(customerDetail)
                     setCustomerForm({
                       fullName: customerDetail.fullName,
@@ -381,115 +414,101 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
                 >
                   <Pencil size={13} />
                   <span>Edit Contact Info</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                  onClick={openAddVehicleModal}
-                >
+                </Button>
+                <Button onClick={openAddVehicleModal}>
                   <Plus size={15} />
                   <span>Register New Vehicle</span>
-                </button>
+                </Button>
               </div>
             ) : (
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+              <div className="flex w-full items-center justify-between">
+                <span className="text-[12px] text-muted-foreground">
                   View-only access for your role
                 </span>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
+                <Button
+                  variant="secondary"
                   onClick={() => {
                     setCustomerDetail(null)
                     setSelectedCustomer(null)
                   }}
                 >
                   Close
-                </button>
+                </Button>
               </div>
             )
           }
         >
-          <div>
-            {/* Contact Info Card */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '14px', marginBottom: '20px', padding: '14px', background: 'var(--bg-main)', borderRadius: 'var(--radius-md)' }}>
+          <div className="space-y-5">
+            {/* Contact Info Grid */}
+            <div className="grid grid-cols-2 gap-3.5 rounded-[10px] bg-background p-3.5 sm:grid-cols-4">
               <div>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>PHONE</div>
-                <div style={{ fontWeight: 700, fontSize: '13px' }}>{customerDetail.phone}</div>
+                <div className="text-[11px] font-semibold text-muted-foreground">PHONE</div>
+                <div className="text-[13px] font-bold">{customerDetail.phone}</div>
               </div>
               <div>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>ALT PHONE</div>
-                <div style={{ fontSize: '13px' }}>{customerDetail.alternatePhone || '—'}</div>
+                <div className="text-[11px] font-semibold text-muted-foreground">ALT PHONE</div>
+                <div className="text-[13px]">{customerDetail.alternatePhone || '—'}</div>
               </div>
               <div>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>EMAIL</div>
-                <div style={{ fontSize: '13px' }}>{customerDetail.email || '—'}</div>
+                <div className="text-[11px] font-semibold text-muted-foreground">EMAIL</div>
+                <div className="truncate text-[13px]">{customerDetail.email || '—'}</div>
               </div>
               <div>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>ADDRESS</div>
-                <div style={{ fontSize: '13px' }}>{customerDetail.address || '—'}</div>
+                <div className="text-[11px] font-semibold text-muted-foreground">ADDRESS</div>
+                <div className="text-[13px]">{customerDetail.address || '—'}</div>
               </div>
             </div>
 
             {/* Registered Vehicles */}
-            <div style={{ marginBottom: '24px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 700 }}>
-                  Registered Vehicles ({customerDetail.vehicles?.length || 0})
-                </h4>
-              </div>
+            <div>
+              <h4 className="m-0 mb-2.5 text-[14px] font-bold text-foreground">
+                Registered Vehicles ({customerDetail.vehicles?.length || 0})
+              </h4>
               {customerDetail.vehicles?.length === 0 ? (
-                <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-muted)', background: '#FAFBFD', padding: '12px', borderRadius: '8px', border: '1px dashed var(--border-color)' }}>
+                <p className="m-0 rounded-[8px] border border-dashed border-border bg-[#FAFBFD] p-3 text-[12px] text-muted-foreground">
                   No vehicles registered for this customer yet.
                 </p>
               ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '12px' }}>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
                   {customerDetail.vehicles.map((v) => (
                     <div
                       key={v.id}
-                      style={{
-                        padding: '12px',
-                        background: '#FFFFFF',
-                        border: '1px solid var(--border-color)',
-                        borderRadius: 'var(--radius-md)',
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
-                      }}
+                      className="rounded-[10px] border border-border bg-card p-3 shadow-2xs"
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontWeight: 800, fontSize: '14px', color: 'var(--primary)' }}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[14px] font-extrabold text-primary">
                           {v.registrationNo}
                         </span>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{v.year || ''}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] text-muted-foreground">{v.year || ''}</span>
                           {canEdit && (
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              style={{ padding: '2px 6px' }}
+                            <Button
+                              size="icon-sm"
+                              variant="secondary"
+                              className="h-6 w-6"
                               title="Edit vehicle"
                               onClick={() => openEditVehicleModal(v)}
                             >
                               <Pencil size={11} />
-                            </button>
+                            </Button>
                           )}
                           {canDeleteVehicle && (
-                            <button
-                              type="button"
-                              className="btn btn-danger btn-sm"
-                              style={{ padding: '2px 6px' }}
+                            <Button
+                              size="icon-sm"
+                              variant="destructive"
+                              className="h-6 w-6"
                               title="Delete vehicle"
                               onClick={() => handleDeleteVehicle(v)}
                             >
                               <Trash2 size={11} />
-                            </button>
+                            </Button>
                           )}
                         </div>
                       </div>
-                      <div style={{ fontWeight: 600, fontSize: '13px', marginTop: '4px' }}>
+                      <div className="mt-1 text-[13px] font-semibold">
                         {v.make} {v.model}
                       </div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">
                         Type: {v.vehicleType || 'Car'} {v.mileage ? `• ${v.mileage.toLocaleString()} km` : ''}
                       </div>
                     </div>
@@ -500,53 +519,55 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
 
             {/* Service & Job Card History */}
             <div>
-              <h4 style={{ margin: '0 0 10px 0', fontSize: '14px', fontWeight: 700 }}>
+              <h4 className="m-0 mb-2.5 text-[14px] font-bold text-foreground">
                 Service &amp; Job History
               </h4>
               {customerDetail.jobHistory?.length === 0 ? (
-                <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-muted)' }}>
+                <p className="m-0 text-[12px] text-muted-foreground">
                   No service records found.
                 </p>
               ) : (
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Job ID</th>
-                      <th>Vehicle</th>
-                      <th>Complaint / Request</th>
-                      <th>Status</th>
-                      <th>Invoice Total</th>
-                      <th>Date</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {customerDetail.jobHistory.map((j) => (
-                      <tr
-                        key={j.id}
-                        style={{ cursor: onNavigateToJob ? 'pointer' : 'default' }}
-                        title={onNavigateToJob ? 'Click to open Job Card' : undefined}
-                        onClick={() => {
-                          if (onNavigateToJob) {
-                            setCustomerDetail(null)
-                            setSelectedCustomer(null)
-                            onNavigateToJob(j.id)
-                          }
-                        }}
-                      >
-                        <td style={{ fontWeight: 700, color: onNavigateToJob ? 'var(--primary)' : undefined }}>{j.jobNo}</td>
-                        <td>{j.registrationNo} ({j.vehicleModel})</td>
-                        <td style={{ maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {j.complaint}
-                        </td>
-                        <td><Badge status={j.status} /></td>
-                        <td style={{ fontWeight: 700 }}>
-                          Rs. {j.invoiceTotal ? j.invoiceTotal.toLocaleString() : '—'}
-                        </td>
-                        <td>{j.openedAt ? j.openedAt.slice(0, 10) : '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div className="overflow-x-auto rounded-[10px] border border-border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Job ID</TableHead>
+                        <TableHead>Vehicle</TableHead>
+                        <TableHead>Complaint / Request</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Invoice Total</TableHead>
+                        <TableHead>Date</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {customerDetail.jobHistory.map((j) => (
+                        <TableRow
+                          key={j.id}
+                          className={onNavigateToJob ? 'cursor-pointer' : undefined}
+                          title={onNavigateToJob ? 'Click to open Job Card' : undefined}
+                          onClick={() => {
+                            if (onNavigateToJob) {
+                              setCustomerDetail(null)
+                              setSelectedCustomer(null)
+                              onNavigateToJob(j.id)
+                            }
+                          }}
+                        >
+                          <TableCell className={cn('font-bold', onNavigateToJob && 'text-primary')}>
+                            {j.jobNo}
+                          </TableCell>
+                          <TableCell>{j.registrationNo} ({j.vehicleModel})</TableCell>
+                          <TableCell className="max-w-[200px] truncate">{j.complaint}</TableCell>
+                          <TableCell><Badge status={j.status} /></TableCell>
+                          <TableCell className="font-bold">
+                            Rs. {j.invoiceTotal ? j.invoiceTotal.toLocaleString() : '—'}
+                          </TableCell>
+                          <TableCell>{j.openedAt ? j.openedAt.slice(0, 10) : '—'}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
               )}
             </div>
           </div>
@@ -564,9 +585,8 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
           }}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn-secondary"
+              <Button
+                variant="secondary"
                 onClick={() => {
                   setIsAddCustomerOpen(false)
                   setEditingCustomer(null)
@@ -574,29 +594,26 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
                 disabled={isSubmitting}
               >
                 Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
+              </Button>
+              <Button
                 onClick={editingCustomer ? handleUpdateCustomer : handleCreateCustomer}
                 disabled={isSubmitting}
               >
                 {isSubmitting ? 'Saving...' : (editingCustomer ? 'Update Customer' : 'Save Customer')}
-              </button>
+              </Button>
             </>
           }
         >
           {formError && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
+            <Alert variant="destructive" className="mb-3.5">
               {formError}
-            </div>
+            </Alert>
           )}
-          <form onSubmit={editingCustomer ? handleUpdateCustomer : handleCreateCustomer}>
-            <div className="form-group">
-              <label className="form-label">Full Name (Sinhala or English) <span className="req">*</span></label>
-              <input
+          <form onSubmit={editingCustomer ? handleUpdateCustomer : handleCreateCustomer} className="space-y-4">
+            <div>
+              <Label required>Full Name (Sinhala or English)</Label>
+              <Input
                 type="text"
-                className="form-input"
                 value={customerForm.fullName}
                 onChange={(e) => {
                   setCustomerForm({ ...customerForm, fullName: e.target.value })
@@ -605,20 +622,18 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
                 placeholder="e.g. Anura Perera or කමල් පෙරේරා"
                 required
                 autoFocus
-                style={fieldErrors.fullName ? { borderColor: '#EF4444' } : {}}
+                className={fieldErrors.fullName ? 'border-[#EF4444]' : undefined}
               />
               {fieldErrors.fullName && (
-                <div style={{ color: '#EF4444', fontSize: '11px', marginTop: '4px' }}>
-                  {fieldErrors.fullName}
-                </div>
+                <div className="mt-1 text-[11px] text-[#EF4444]">{fieldErrors.fullName}</div>
               )}
             </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Primary Phone <span className="req">*</span></label>
-                <input
+
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label required>Primary Phone</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={customerForm.phone}
                   onChange={(e) => {
                     setCustomerForm({ ...customerForm, phone: e.target.value })
@@ -626,67 +641,60 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
                   }}
                   placeholder="e.g. 077 123 4567 or +94 77 123 4567"
                   required
-                  style={fieldErrors.phone ? { borderColor: '#EF4444' } : {}}
+                  className={fieldErrors.phone ? 'border-[#EF4444]' : undefined}
                 />
                 {fieldErrors.phone && (
-                  <div style={{ color: '#EF4444', fontSize: '11px', marginTop: '4px' }}>
-                    {fieldErrors.phone}
-                  </div>
+                  <div className="mt-1 text-[11px] text-[#EF4444]">{fieldErrors.phone}</div>
                 )}
               </div>
-              <div className="form-group">
-                <label className="form-label">Alternate Phone</label>
-                <input
+              <div>
+                <Label>Alternate Phone</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={customerForm.alternatePhone}
                   onChange={(e) => {
                     setCustomerForm({ ...customerForm, alternatePhone: e.target.value })
                     if (fieldErrors.alternatePhone) setFieldErrors({ ...fieldErrors, alternatePhone: '' })
                   }}
                   placeholder="e.g. 011 234 5678"
-                  style={fieldErrors.alternatePhone ? { borderColor: '#EF4444' } : {}}
+                  className={fieldErrors.alternatePhone ? 'border-[#EF4444]' : undefined}
                 />
                 {fieldErrors.alternatePhone && (
-                  <div style={{ color: '#EF4444', fontSize: '11px', marginTop: '4px' }}>
-                    {fieldErrors.alternatePhone}
-                  </div>
+                  <div className="mt-1 text-[11px] text-[#EF4444]">{fieldErrors.alternatePhone}</div>
                 )}
               </div>
             </div>
-            <div className="form-group">
-              <label className="form-label">Email Address</label>
-              <input
+
+            <div>
+              <Label>Email Address</Label>
+              <Input
                 type="email"
-                className="form-input"
                 value={customerForm.email}
                 onChange={(e) => {
                   setCustomerForm({ ...customerForm, email: e.target.value })
                   if (fieldErrors.email) setFieldErrors({ ...fieldErrors, email: '' })
                 }}
                 placeholder="e.g. customer@example.com"
-                style={fieldErrors.email ? { borderColor: '#EF4444' } : {}}
+                className={fieldErrors.email ? 'border-[#EF4444]' : undefined}
               />
               {fieldErrors.email && (
-                <div style={{ color: '#EF4444', fontSize: '11px', marginTop: '4px' }}>
-                  {fieldErrors.email}
-                </div>
+                <div className="mt-1 text-[11px] text-[#EF4444]">{fieldErrors.email}</div>
               )}
             </div>
-            <div className="form-group">
-              <label className="form-label">Address</label>
-              <input
+
+            <div>
+              <Label>Address</Label>
+              <Input
                 type="text"
-                className="form-input"
                 value={customerForm.address}
                 onChange={(e) => setCustomerForm({ ...customerForm, address: e.target.value })}
                 placeholder="e.g. 45 Temple Road, Mount Lavinia"
               />
             </div>
-            <div className="form-group">
-              <label className="form-label">Notes</label>
-              <textarea
-                className="form-textarea"
+
+            <div>
+              <Label>Notes</Label>
+              <Textarea
                 rows={2}
                 value={customerForm.notes}
                 onChange={(e) => setCustomerForm({ ...customerForm, notes: e.target.value })}
@@ -703,35 +711,19 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
           isOpen={true}
           size="lg"
           title={
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-              <AlertTriangle size={18} color="#D97706" />
+            <span className="inline-flex items-center gap-2">
+              <AlertTriangle size={18} className="text-[#D97706]" />
               <span>Phone Number Already Registered</span>
             </span>
           }
           onClose={() => setDuplicateDialog(null)}
           footer={
-            <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setDuplicateDialog(null)}
-                disabled={isSubmitting}
-              >
+            <div className="flex w-full items-center justify-between">
+              <Button variant="secondary" onClick={() => setDuplicateDialog(null)} disabled={isSubmitting}>
                 Cancel &amp; Edit Phone
-              </button>
-              <button
-                type="button"
-                className="btn"
-                style={{
-                  backgroundColor: '#D97706',
-                  color: '#FFFFFF',
-                  fontWeight: 600,
-                  border: 'none',
-                  padding: '8px 16px',
-                  borderRadius: '6px',
-                  cursor: isSubmitting ? 'not-allowed' : 'pointer',
-                  opacity: isSubmitting ? 0.7 : 1
-                }}
+              </Button>
+              <Button
+                variant="warning"
                 onClick={() => {
                   if (duplicateDialog.isEdit) {
                     handleUpdateCustomer(null, true)
@@ -742,100 +734,75 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
                 disabled={isSubmitting}
               >
                 {isSubmitting ? 'Saving...' : 'Create / Save Anyway (Shared Phone)'}
-              </button>
+              </Button>
             </div>
           }
         >
           <div>
-            <div
-              style={{
-                background: '#FEF3C7',
-                border: '1px solid #FCD34D',
-                borderRadius: '8px',
-                padding: '12px 14px',
-                marginBottom: '16px',
-                color: '#92400E',
-                fontSize: '13px',
-                lineHeight: '1.5'
-              }}
-            >
+            <Alert variant="warning" className="mb-4 border-[#FCD34D] bg-[#FEF3C7] text-[13px] text-[#92400E]">
               <strong>Notice:</strong> The primary phone number{' '}
               <strong>{duplicateDialog.phone}</strong> is already registered to existing customer record(s).
-              <div style={{ marginTop: '4px', fontSize: '12px' }}>
-                • To avoid creating duplicate records, choose <strong>"Use Existing Customer"</strong> below.
+              <div className="mt-1 text-[12px]">
+                • To avoid creating duplicate records, choose <strong>&quot;Use Existing Customer&quot;</strong> below.
                 <br />
                 • If this is a valid shared number (e.g. family member or company fleet), click{' '}
-                <strong>"Create / Save Anyway (Shared Phone)"</strong>.
+                <strong>&quot;Create / Save Anyway (Shared Phone)&quot;</strong>.
               </div>
-            </div>
+            </Alert>
 
-            <div style={{ marginBottom: '8px', fontWeight: 700, fontSize: '12px', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+            <div className="mb-2 text-[12px] font-bold uppercase text-muted-foreground">
               Matching Customers ({duplicateDialog.duplicates.length})
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div className="flex flex-col gap-2.5">
               {duplicateDialog.duplicates.map((dup) => (
                 <div
                   key={dup.id}
-                  style={{
-                    border: '1px solid var(--border-color)',
-                    borderRadius: '8px',
-                    padding: '12px 14px',
-                    background: '#FFFFFF',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center'
-                  }}
+                  className="flex items-center justify-between gap-3 rounded-[8px] border border-border bg-card px-3.5 py-3"
                 >
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--text-main)' }}>
-                      {dup.fullName}
-                    </div>
-                    <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <div className="text-[14px] font-bold text-foreground">{dup.fullName}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
+                      <span className="inline-flex items-center gap-1">
                         <Phone size={12} />
                         <strong>{dup.phone}</strong>
                       </span>
-                      {dup.alternatePhone && <span> • Alt: {dup.alternatePhone}</span>}
+                      {dup.alternatePhone && <span>• Alt: {dup.alternatePhone}</span>}
                       {dup.email && (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <span className="inline-flex items-center gap-1">
                           • <Mail size={12} /> {dup.email}
                         </span>
                       )}
                     </div>
-                    <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
+                      <span className="inline-flex items-center gap-1">
                         <Car size={12} />
                         <span>{dup.vehicleCount || 0} vehicle(s) registered</span>
                       </span>
                       <span>•</span>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <span className="inline-flex items-center gap-1">
                         <ClipboardList size={12} />
                         <span>{dup.jobCount || 0} job(s)</span>
                       </span>
                       {dup.address && (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <span className="inline-flex items-center gap-1">
                           • <MapPin size={12} /> {dup.address}
                         </span>
                       )}
                     </div>
                   </div>
-                  <div>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                      onClick={() => {
-                        setDuplicateDialog(null)
-                        setIsAddCustomerOpen(false)
-                        setEditingCustomer(null)
-                        openCustomerDetail(dup.id)
-                      }}
-                    >
-                      <span>Use Existing Customer</span>
-                      <ArrowRight size={13} />
-                    </button>
-                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setDuplicateDialog(null)
+                      setIsAddCustomerOpen(false)
+                      setEditingCustomer(null)
+                      openCustomerDetail(dup.id)
+                    }}
+                  >
+                    <span>Use Existing Customer</span>
+                    <ArrowRight size={13} />
+                  </Button>
                 </div>
               ))}
             </div>
@@ -854,9 +821,8 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
           }}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn-secondary"
+              <Button
+                variant="secondary"
                 onClick={() => {
                   setIsVehicleModalOpen(false)
                   setEditingVehicle(null)
@@ -864,30 +830,24 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
                 disabled={isSubmitting}
               >
                 Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleSaveVehicle}
-                disabled={isSubmitting}
-              >
+              </Button>
+              <Button onClick={handleSaveVehicle} disabled={isSubmitting}>
                 {isSubmitting ? 'Saving...' : (editingVehicle ? 'Update Vehicle' : 'Register Vehicle')}
-              </button>
+              </Button>
             </>
           }
         >
           {formError && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
+            <Alert variant="destructive" className="mb-3.5">
               {formError}
-            </div>
+            </Alert>
           )}
-          <form onSubmit={handleSaveVehicle}>
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Registration No. <span className="req">*</span></label>
-                <input
+          <form onSubmit={handleSaveVehicle} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label required>Registration No.</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={vehicleForm.registrationNo}
                   onChange={(e) => setVehicleForm({ ...vehicleForm, registrationNo: e.target.value.toUpperCase() })}
                   placeholder="e.g. WP CAB-1234"
@@ -895,40 +855,38 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
                   autoFocus
                 />
               </div>
-              <div className="form-group">
-                <label className="form-label">Vehicle Type</label>
-                <select
-                  className="form-select"
+              <div>
+                <Label>Vehicle Type</Label>
+                <Select
                   value={vehicleForm.vehicleType}
-                  onChange={(e) => setVehicleForm({ ...vehicleForm, vehicleType: e.target.value })}
+                  onValueChange={(val) => setVehicleForm({ ...vehicleForm, vehicleType: val })}
                 >
-                  <option>Sedan / Car</option>
-                  <option>SUV / Crossover</option>
-                  <option>Hatchback</option>
-                  <option>Van / MPV</option>
-                  <option>Pickup / Lorry</option>
-                  <option>Motorcycle</option>
-                  <option>Other</option>
-                </select>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {VEHICLE_TYPES.map((vt) => (
+                      <SelectItem key={vt} value={vt}>{vt}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Make (Brand)</label>
-                <input
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label>Make (Brand)</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={vehicleForm.make}
                   onChange={(e) => setVehicleForm({ ...vehicleForm, make: e.target.value })}
                   placeholder="e.g. Toyota, Honda, Suzuki"
                 />
               </div>
-              <div className="form-group">
-                <label className="form-label">Model</label>
-                <input
+              <div>
+                <Label>Model</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={vehicleForm.model}
                   onChange={(e) => setVehicleForm({ ...vehicleForm, model: e.target.value })}
                   placeholder="e.g. Axio, Vezel, Alto"
@@ -936,22 +894,20 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
               </div>
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Manufacturing Year</label>
-                <input
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label>Manufacturing Year</Label>
+                <Input
                   type="number"
-                  className="form-input"
                   value={vehicleForm.year}
                   onChange={(e) => setVehicleForm({ ...vehicleForm, year: e.target.value })}
                   placeholder="e.g. 2018"
                 />
               </div>
-              <div className="form-group">
-                <label className="form-label">Current Mileage (km)</label>
-                <input
+              <div>
+                <Label>Current Mileage (km)</Label>
+                <Input
                   type="number"
-                  className="form-input"
                   value={vehicleForm.mileage}
                   onChange={(e) => setVehicleForm({ ...vehicleForm, mileage: e.target.value })}
                   placeholder="e.g. 45000"
@@ -959,11 +915,10 @@ export const Customers = ({ onNavigateToJob, currentUser = null }) => {
               </div>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Engine / Chassis No. (Optional)</label>
-              <input
+            <div>
+              <Label>Engine / Chassis No. (Optional)</Label>
+              <Input
                 type="text"
-                className="form-input"
                 value={vehicleForm.engineNo}
                 onChange={(e) => setVehicleForm({ ...vehicleForm, engineNo: e.target.value })}
                 placeholder="Engine / Chassis number"

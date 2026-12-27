@@ -191,9 +191,7 @@ async function runAcceptanceTests() {
 
   const ipcEnv = createMockIpcEnvironment()
 
-  // =========================================================================
   // 1. Owner setup works once; later setup is rejected
-  // =========================================================================
   console.log('Test 1: First-run owner setup works once and binds session; later setup is rejected')
   const setupClient = ipcEnv.createPreloadClient(ipcEnv.createMockWebContents())
   const secondClient = ipcEnv.createPreloadClient(ipcEnv.createMockWebContents())
@@ -243,9 +241,7 @@ async function runAcceptanceTests() {
   assert.strictEqual(usersAfterFailedSetup.length, 1, 'No extra user should be created after rejected setupAdmin')
   console.log('✓ Test 1 Passed')
 
-  // =========================================================================
   // 2. Failed login does not leave an unintended session; window destroy clears session
-  // =========================================================================
   console.log('Test 2: Failed login clears/prevents session; window destruction clears session')
   await expectReject(
     () => setupClient.omega.auth.login({ username: 'owner_admin', password: 'wrongPassword!' }),
@@ -273,9 +269,7 @@ async function runAcceptanceTests() {
   )
   console.log('✓ Test 2 Passed')
 
-  // =========================================================================
   // 3. Active admin can create, change, and deactivate staff accounts
-  // =========================================================================
   console.log('Test 3: Active admin can create, update role/details, and deactivate staff accounts')
   const adminClient = ipcEnv.createPreloadClient(ipcEnv.createMockWebContents())
   const loggedInOwner = await adminClient.omega.auth.login({
@@ -340,10 +334,8 @@ async function runAcceptanceTests() {
   )
   console.log('✓ Test 3 Passed')
 
-  // =========================================================================
   // 4. Unauthenticated caller and each non-admin role cannot perform protected
   //    operations, even with forged admin role/userId/currentUser in payload
-  // =========================================================================
   console.log('Test 4: Unauthenticated caller and all non-admin roles are denied (including forged payloads)')
   const unauthClient = ipcEnv.createPreloadClient(ipcEnv.createMockWebContents())
   const recClient = ipcEnv.createPreloadClient(ipcEnv.createMockWebContents())
@@ -434,9 +426,7 @@ async function runAcceptanceTests() {
   assert.strictEqual(getPasswordHash(owner.id), ownerHashBeforeAttacks, 'Owner password hash must remain unchanged')
   console.log('✓ Test 4 Passed')
 
-  // =========================================================================
   // 5. Invalid role updates/creations are rejected without changing data
-  // =========================================================================
   console.log('Test 5: Invalid roles (e.g., supervisor, superadmin, empty) are rejected without changing data')
   for (const invalidRole of ['supervisor', 'superadmin', 'owner', '']) {
     await expectReject(
@@ -470,9 +460,7 @@ async function runAcceptanceTests() {
   assert.strictEqual(mechAfterInvalidRole.role, 'mechanic', 'Role must not change on failed role update')
   console.log('✓ Test 5 Passed')
 
-  // =========================================================================
   // 6. Logout invalidates the session; re-login works
-  // =========================================================================
   console.log('Test 6: Logout invalidates the session; re-login restores access')
   const logoutRes = await adminClient.omega.auth.logout()
   assert.strictEqual(logoutRes.success, true)
@@ -503,9 +491,7 @@ async function runAcceptanceTests() {
   assert.strictEqual(usersAfterRelogin.length, 5)
   console.log('✓ Test 6 Passed')
 
-  // =========================================================================
   // 7. A deactivated or demoted session loses admin privileges immediately
-  // =========================================================================
   console.log('Test 7: Demoted or deactivated admin session immediately loses privileges')
   const secondAdmin = await adminClient.omega.auth.createUser({
     username: 'co_owner',
@@ -566,9 +552,7 @@ async function runAcceptanceTests() {
   )
   console.log('✓ Test 7 Passed')
 
-  // =========================================================================
   // 8. The last active owner cannot be removed from the admin role or deactivated
-  // =========================================================================
   console.log('Test 8: Last active admin_owner cannot be demoted or deactivated')
   // Note: secondAdmin is currently inactive (isActive = 0), so owner is the sole active admin_owner
   await expectReject(
@@ -605,9 +589,7 @@ async function runAcceptanceTests() {
   assert.strictEqual(renamedOwner.isActive, 1)
   console.log('✓ Test 8 Passed')
 
-  // =========================================================================
   // 9. Password resets obey the chosen policy; unauthorized attempts leave password unchanged
-  // =========================================================================
   console.log('Test 9: Password reset & self-service change policy enforcement')
   const mechHashInitial = getPasswordHash(mechanicUser.id)
   const recHashInitial = getPasswordHash(receptionistUser.id)
@@ -674,9 +656,7 @@ async function runAcceptanceTests() {
   assert.strictEqual(recRelogin.id, receptionistUser.id)
   console.log('✓ Test 9 Passed')
 
-  // =========================================================================
   // 10. Non-admin Settings does not break because it requests protected staff data
-  // =========================================================================
   console.log('Test 10: Non-admin Settings loads station settings and backups without requesting protected staff data')
   const fetchSettingsScreenData = loadFetchSettingsScreenDataFromSource()
 
@@ -731,9 +711,7 @@ async function runAcceptanceTests() {
   assert.strictEqual(adminSettingsData.users.length, 6)
   console.log('✓ Test 10 Passed')
 
-  // =========================================================================
-  // 11. Plan 1 (S-02 / S-05 / HP-05): Per-window session isolation, admin self-change, throttling, self-demote guard
-  // =========================================================================
+  // 11. Per-window session isolation, admin self-change, throttling, and self-demote guard
   console.log('Test 11: Per-window getCurrentUser, admin self-change currentPassword, login throttling, and HP-05')
 
   // 11a. Session-less window must receive null from auth:getCurrentUser even while adminClient is logged in
@@ -797,6 +775,82 @@ async function runAcceptanceTests() {
   )
   assert.ok(lockAudit, 'Login lock event must be written to audit_log')
   console.log('✓ Test 11 Passed')
+
+  // Test 12: Offline Recovery Key Forgot Password flow
+  authService.resetLoginThrottle()
+  const keyManager = require('../src/main/services/keyManager.cjs')
+  const recoveryKey = keyManager.revealRecoveryKey(path.dirname(testDbPath))
+  const resetClient = ipcEnv.createPreloadClient(ipcEnv.createMockWebContents())
+
+  // 12a. Wrong recovery key rejected & audited
+  await expectReject(
+    () => resetClient.omega.auth.resetPasswordWithRecoveryKey({
+      username: 'co_owner_hp05',
+      recoveryKey: 'OMEGA-00000-00000-00000-00000-000000',
+      newPassword: 'NewOwnerPassword123!'
+    }),
+    'invalid recovery key',
+    'Wrong Recovery Key must be rejected'
+  )
+  const failedResetAudit = dbHelper.queryOne(
+    "SELECT action, entity_id FROM audit_log WHERE action = 'password_reset_recovery_failed' AND entity_id = ?",
+    [String(thirdAdmin.id)]
+  )
+  assert.ok(failedResetAudit, 'Failed recovery key reset must be written to audit_log')
+
+  // 12b. Non-admin account rejected with staff guidance
+  await resetClient.omega.auth.resetPasswordWithRecoveryKey({
+    username: 'mech_kasun',
+    recoveryKey,
+    newPassword: 'NewMechPassword123!'
+  }).then(
+    () => { assert.fail('Non-admin Recovery Key reset must be rejected') },
+    (err) => {
+      assert.ok(
+        err.message.toLowerCase().includes('only the station owner'),
+        `Expected Station Owner guidance error, got: ${err.message}`
+      )
+    }
+  )
+
+  // 12c. Short password rejected
+  await expectReject(
+    () => resetClient.omega.auth.resetPasswordWithRecoveryKey({
+      username: 'co_owner_hp05',
+      recoveryKey,
+      newPassword: 'short'
+    }),
+    'at least 8 characters',
+    'Short new password must be rejected'
+  )
+
+  // 12d. Valid recovery key resets owner password, old password fails, new password logs in, audited
+  const resetRes = await resetClient.omega.auth.resetPasswordWithRecoveryKey({
+    username: 'co_owner_hp05',
+    recoveryKey,
+    newPassword: 'RecoveredOwnerPass#2026'
+  })
+  assert.strictEqual(resetRes.success, true)
+  assert.strictEqual(resetRes.username, 'co_owner_hp05')
+
+  await expectReject(
+    () => resetClient.omega.auth.login({ username: 'co_owner_hp05', password: 'CoOwnerHp05Pass!' }),
+    'invalid username or password',
+    'Old password must fail after Recovery Key reset'
+  )
+  const recoveredUser = await resetClient.omega.auth.login({
+    username: 'co_owner_hp05',
+    password: 'RecoveredOwnerPass#2026'
+  })
+  assert.strictEqual(recoveredUser.username, 'co_owner_hp05')
+
+  const successResetAudit = dbHelper.queryOne(
+    "SELECT action, entity_id FROM audit_log WHERE action = 'password_reset_recovery_key' AND entity_id = ?",
+    [String(thirdAdmin.id)]
+  )
+  assert.ok(successResetAudit, 'Successful recovery key reset must be written to audit_log')
+  authService.resetLoginThrottle()
+  console.log('✓ Test 12 Passed')
 
   console.log('======================================================================')
   console.log('ALL SCRUM-10 ADMIN USER MANAGEMENT ACCEPTANCE TESTS PASSED!')

@@ -42,7 +42,8 @@ export function initBrowserBridge() {
       createUser: (p) => invoke('auth:createUser', p),
       updateUser: (id, d) => invoke('auth:updateUser', { id, data: d }),
       changePassword: (id, newP, currP) =>
-        invoke('auth:changePassword', typeof id === 'object' && id !== null ? id : { id, newPassword: newP, currentPassword: currP })
+        invoke('auth:changePassword', typeof id === 'object' && id !== null ? id : { id, newPassword: newP, currentPassword: currP }),
+      resetPasswordWithRecoveryKey: (p) => invoke('auth:resetPasswordWithRecoveryKey', p)
     },
     customers: {
       list: (f) => invoke('customers:list', f),

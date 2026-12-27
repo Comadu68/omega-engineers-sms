@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react'
 import { ShieldAlert, KeyRound, AlertTriangle } from 'lucide-react'
 import { Modal } from './Modal'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 
 export const StepUpAuthModal = ({
   isOpen,
@@ -68,85 +73,74 @@ export const StepUpAuthModal = ({
       onClose={() => !submitting && onCancel()}
       footer={
         <>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={onCancel}
-            disabled={submitting}
-          >
+          <Button variant="secondary" onClick={onCancel} disabled={submitting}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={handleSubmit}
-            disabled={submitting}
-          >
+          </Button>
+          <Button onClick={handleSubmit} disabled={submitting}>
             {submitting ? 'Verifying...' : confirmLabel}
-          </button>
+          </Button>
         </>
       }
     >
-      <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', marginBottom: '14px', fontSize: '13px', color: 'var(--text-muted)' }}>
-        <ShieldAlert size={18} color="var(--primary)" style={{ flexShrink: 0, marginTop: '2px' }} />
+      <div className="mb-3.5 flex items-start gap-2.5 text-[13px] text-muted-foreground">
+        <ShieldAlert size={18} className="mt-0.5 shrink-0 text-primary" />
         <div>{description}</div>
       </div>
 
       {legacyPlaintextWarning && (
-        <div style={{ background: '#FEF3C7', border: '1px solid #FCD34D', color: '#92400E', padding: '10px 12px', borderRadius: '8px', fontSize: '12px', marginBottom: '14px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, marginBottom: '6px' }}>
+        <Alert variant="warning" className="mb-3.5 border-[#FCD34D] bg-[#FEF3C7] text-[#92400E]">
+          <AlertTitle>
             <AlertTriangle size={14} />
             <span>Unencrypted Legacy .db Backup</span>
-          </div>
-          <p style={{ margin: '0 0 8px 0' }}>
-            This is an older unencrypted .db backup file. Restoring it will lock it with database protection on this PC.
-          </p>
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer', fontWeight: 600 }}>
-            <input
-              type="checkbox"
-              checked={allowLegacyPlaintext}
-              onChange={(e) => setAllowLegacyPlaintext(e.target.checked)}
-              style={{ marginTop: '2px' }}
-            />
-            <span>I understand, restore this old backup file anyway.</span>
-          </label>
-        </div>
+          </AlertTitle>
+          <AlertDescription>
+            <p className="m-0 mb-2">
+              This is an older unencrypted .db backup file. Restoring it will lock it with database protection on this PC.
+            </p>
+            <label className="flex cursor-pointer items-start gap-2 font-semibold">
+              <Checkbox
+                checked={allowLegacyPlaintext}
+                onCheckedChange={(checked) => setAllowLegacyPlaintext(Boolean(checked))}
+                className="mt-0.5"
+              />
+              <span>I understand, restore this old backup file anyway.</span>
+            </label>
+          </AlertDescription>
+        </Alert>
       )}
 
       {error && (
-        <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px 12px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
+        <Alert variant="destructive" className="mb-3.5">
           {error}
-        </div>
+        </Alert>
       )}
 
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} className="space-y-4">
         {requireRecoveryKey && (
-          <div className="form-group">
-            <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+          <div>
+            <Label required className="flex items-center gap-1.5">
               <KeyRound size={13} />
-              <span>Cross-PC Recovery Key <span className="req">*</span></span>
-            </label>
-            <input
+              <span>Cross-PC Recovery Key</span>
+            </Label>
+            <Input
               type="text"
-              className="form-input"
-              style={{ fontFamily: 'monospace', letterSpacing: '0.5px', textTransform: 'uppercase' }}
+              className="font-mono uppercase tracking-[0.5px]"
               value={recoveryKey}
               onChange={(e) => setRecoveryKey(e.target.value)}
               placeholder="OMEGA-XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX"
               disabled={submitting}
               autoFocus
             />
-            <div className="form-help">
+            <div className="mt-1 text-[11px] text-muted-foreground">
               Required because this backup belongs to another PC or previous installation.
             </div>
           </div>
         )}
 
-        <div className="form-group" style={{ marginBottom: 0 }}>
-          <label className="form-label">Administrator Password <span className="req">*</span></label>
-          <input
+        <div>
+          <Label required>Administrator Password</Label>
+          <Input
             type="password"
-            className="form-input"
             value={adminPassword}
             onChange={(e) => setAdminPassword(e.target.value)}
             placeholder="Enter your Administrator password"

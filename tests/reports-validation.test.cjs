@@ -76,7 +76,7 @@ async function runReportsTests() {
 
     const todayStr = new Date().toISOString().slice(0, 10)
 
-    // 1. Daily Summary Discount & Net Revenue Verification (Bug BH-04)
+    // 1. Daily Summary Discount & Net Revenue Verification
     const daily = reportService.dailySummary(todayStr)
     assert.strictEqual(daily.serviceRevenue, 5000)
     assert.strictEqual(daily.partsRevenue, 3000)
@@ -86,7 +86,7 @@ async function runReportsTests() {
     assert.strictEqual(daily.partsCogs, 2000)
     assert.strictEqual(daily.grossProfit, 6000, 'Gross profit must be 8000 - 2000 = 6000')
 
-    // 2. Single-bounded Date Filters in salesReport & mechanicPerformanceReport (Bug BH-02)
+    // 2. Single-bounded Date Filters in salesReport & mechanicPerformanceReport
     const futureSales = reportService.salesReport({ dateFrom: '2099-01-01' })
     assert.strictEqual(futureSales.invoiceCount, 0, 'Single-bounded dateFrom in the future must filter out today invoices')
 
@@ -102,7 +102,7 @@ async function runReportsTests() {
       /Start date \(From\) cannot be later than End date \(To\)/i
     )
 
-    // 3. Mechanic Performance Unassigned Exclusion Verification (Bug BH-03)
+    // 3. Mechanic Performance Unassigned Exclusion Verification
     const mechPerf = reportService.mechanicPerformanceReport({ dateFrom: todayStr })
     const m1Row = mechPerf.find((m) => m.id === mech1.id)
     const m2Row = mechPerf.find((m) => m.id === mech2.id)

@@ -115,6 +115,9 @@ async function handleIpc(channel, args) {
         currentPassword
       })
     }
+    case 'auth:resetPasswordWithRecoveryKey':
+      activeSessionUser = null
+      return authService.resetPasswordWithRecoveryKey(args)
 
     // Customers (RBAC parity with src/main/ipc/customers.ipc.cjs)
     case 'customers:list':

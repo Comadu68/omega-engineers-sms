@@ -1,7 +1,33 @@
 import React, { useEffect, useState } from 'react'
-import { Package, AlertTriangle, Receipt, Plus, Search, CheckCircle2, Pencil, Building2 } from 'lucide-react'
+import { Package, AlertTriangle, Receipt, Plus, CheckCircle2, Pencil, Building2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Modal } from '../components/Modal'
 import { Badge } from '../components/Badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardHeader, CardTitle, KpiCard } from '@/components/ui/card'
+import { Input, SearchInput } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Alert } from '@/components/ui/alert'
+import { FilterChip } from '@/components/ui/filter-chip'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@/components/ui/table'
+import { cn } from '@/lib/utils'
 
 const CATEGORIES = [
   'Lubricants & Oils',
@@ -16,7 +42,7 @@ const CATEGORIES = [
 ]
 
 export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) => {
-  const [activeView, setActiveView] = useState('catalog') // 'catalog' | 'danger' | 'purchases'
+  const [activeView, setActiveView] = useState('catalog')
   const [items, setItems] = useState([])
   const [allItems, setAllItems] = useState([])
   const [dangerItems, setDangerItems] = useState([])
@@ -31,21 +57,18 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
   const [selectedCategory, setSelectedCategory] = useState('all')
   const [lowStockOnly, setLowStockOnly] = useState(false)
 
-  // Suppliers & Purchase Batches (SCRUM-25 & SCRUM-29)
   const [suppliers, setSuppliers] = useState([])
   const [allSuppliers, setAllSuppliers] = useState([])
-  const [showInactiveSuppliers, setShowInactiveSuppliers] = useState(false)
+  const [showInactiveSuppliers] = useState(false)
   const [purchaseBatches, setPurchaseBatches] = useState([])
   const [purchaseFilterSupplierId, setPurchaseFilterSupplierId] = useState('')
   const [purchaseSearch, setPurchaseSearch] = useState('')
 
-  // Modals
   const [isAddItemOpen, setIsAddItemOpen] = useState(false)
   const [isReceiveBatchOpen, setIsReceiveBatchOpen] = useState(false)
   const [selectedItemDetail, setSelectedItemDetail] = useState(null)
   const [editingItem, setEditingItem] = useState(null)
 
-  // Forms
   const [itemForm, setItemForm] = useState({
     sku: '',
     name: '',
@@ -66,21 +89,31 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
     receivedAt: new Date().toISOString().slice(0, 10),
     receivedQty: '',
     unitCost: '',
+    sellingPrice: '',
     expiryDate: '',
     notes: ''
   })
+
+  const [hasOpeningStock, setHasOpeningStock] = useState(false)
+  const [isReplenishSuggested, setIsReplenishSuggested] = useState(false)
+  const [isQuickAddItemOpen, setIsQuickAddItemOpen] = useState(false)
+  const [quickItemForm, setQuickItemForm] = useState({
+    name: '',
+    sku: '',
+    category: CATEGORIES[0],
+    currentSellingPrice: '',
+    minimumStockLevel: '5'
+  })
+  const [isCreatingQuickItem, setIsCreatingQuickItem] = useState(false)
 
   const [formError, setFormError] = useState('')
   const [toolbarNotice, setToolbarNotice] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Inline quick-add supplier state inside Add Item, Edit Item, and Receive Batch modals
-  // (avoids nested modal backdrops when creating a supplier mid-form)
-  const [supplierQuickAddTarget, setSupplierQuickAddTarget] = useState(null) // 'item' | 'editItem' | 'batch' | null
+  const [supplierQuickAddTarget, setSupplierQuickAddTarget] = useState(null)
   const [newSupplierForm, setNewSupplierForm] = useState({ name: '', phone: '', address: '' })
   const [isCreatingSupplier, setIsCreatingSupplier] = useState(false)
 
-  // Supplier Add / Edit Modal State (SCRUM-24 & SCRUM-29)
   const [isAddSupplierOpen, setIsAddSupplierOpen] = useState(false)
   const [editingSupplier, setEditingSupplier] = useState(null)
   const [supplierTargetContext, setSupplierTargetContext] = useState(null)
@@ -101,8 +134,6 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
         category: selectedCategory !== 'all' ? selectedCategory : null,
         lowStockOnly
       }
-      // Maintain both active-only suppliers (for item/batch dropdowns) and allSuppliers
-      // (for Purchase Invoices / GRN filtering, respecting showInactiveSuppliers).
       const [itemsList, catalogItems, lowList, sum, activeSupps, fullSupps, batchesList] = await Promise.all([
         window.omega.inventory.list(filters),
         window.omega.inventory.list({}),
@@ -133,8 +164,6 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
     loadInventory()
   }, [search, selectedCategory, lowStockOnly, showInactiveSuppliers, purchaseFilterSupplierId, purchaseSearch])
 
-  // Clear parent App.jsx's inventoryPrefillReceive state via onClearPrefill once consumed
-  // so revisiting the Inventory tab does not re-open the Receive Stock modal unexpectedly.
   useEffect(() => {
     if (prefillReceiveItem) {
       openReceiveBatchFor(prefillReceiveItem)
@@ -157,6 +186,8 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
     setFormError('')
     setToolbarNotice('')
     setSupplierQuickAddTarget(null)
+    setIsQuickAddItemOpen(false)
+    setIsReplenishSuggested(Boolean(prefillRecommended))
     const recommendedQty = prefillRecommended && item.recommendedReorderQty > 0
       ? String(item.recommendedReorderQty)
       : ''
@@ -165,17 +196,109 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
       : ''
 
     setBatchForm({
-      inventoryItemId: item.id,
+      inventoryItemId: String(item.id),
       batchNo: '',
-      supplierId: item.defaultSupplierId || (suppliers[0]?.id || ''),
+      supplierId: item.defaultSupplierId ? String(item.defaultSupplierId) : (suppliers[0]?.id ? String(suppliers[0].id) : ''),
       supplierDocumentNo: '',
       receivedAt: new Date().toISOString().slice(0, 10),
       receivedQty: recommendedQty,
       unitCost: suggestedCost,
+      sellingPrice: item.currentSellingPrice !== undefined && item.currentSellingPrice !== null ? String(item.currentSellingPrice) : '',
       expiryDate: '',
       notes: ''
     })
     setIsReceiveBatchOpen(true)
+  }
+
+  const handleQuickCreateItem = async () => {
+    setFormError('')
+    const trimmedName = quickItemForm.name.trim()
+    if (!trimmedName) {
+      setFormError('Item name is required.')
+      return
+    }
+    if (quickItemForm.sku && !quickItemForm.sku.trim()) {
+      setFormError('SKU cannot be whitespace-only.')
+      return
+    }
+    const trimmedSell = String(quickItemForm.currentSellingPrice ?? '').trim()
+    const sellPrice = Number(trimmedSell)
+    if (trimmedSell === '' || !Number.isFinite(sellPrice) || sellPrice < 0) {
+      setFormError('Selling price is required and must be a non-negative number.')
+      return
+    }
+    const trimmedMin = String(quickItemForm.minimumStockLevel ?? '').trim()
+    const minStock = Number(trimmedMin)
+    if (trimmedMin !== '' && (!Number.isFinite(minStock) || minStock < 0)) {
+      setFormError('Low-stock alert level must be a non-negative number.')
+      return
+    }
+
+    try {
+      setIsCreatingQuickItem(true)
+      const created = await window.omega.inventory.createItem({
+        name: trimmedName,
+        sku: quickItemForm.sku ? quickItemForm.sku.trim() : '',
+        category: quickItemForm.category,
+        currentSellingPrice: sellPrice,
+        minimumStockLevel: trimmedMin !== '' ? minStock : 5,
+        initialBatch: null
+      })
+      const refreshedAll = await window.omega.inventory.list({})
+      setAllItems(refreshedAll)
+      loadInventory()
+      if (created && created.id) {
+        setBatchForm((prev) => ({
+          ...prev,
+          inventoryItemId: String(created.id),
+          sellingPrice: String(sellPrice)
+        }))
+        setIsReplenishSuggested(false)
+      }
+      setQuickItemForm({
+        name: '',
+        sku: '',
+        category: CATEGORIES[0],
+        currentSellingPrice: '',
+        minimumStockLevel: '5'
+      })
+      setIsQuickAddItemOpen(false)
+      toast.success('Item created and selected.')
+    } catch (err) {
+      setFormError(err.message || 'Failed to create item.')
+    } finally {
+      setIsCreatingQuickItem(false)
+    }
+  }
+
+  const renderMarginPreview = (sellingRaw, costRaw) => {
+    const sellStr = String(sellingRaw ?? '').trim()
+    const costStr = String(costRaw ?? '').trim()
+    if (sellStr === '' || costStr === '') return null
+    const sell = Number(sellStr)
+    const cost = Number(costStr)
+    if (!Number.isFinite(sell) || !Number.isFinite(cost) || sell < 0 || cost < 0) return null
+
+    if (sell < cost) {
+      return (
+        <div className="mt-2 flex items-center gap-1.5 rounded-[8px] border border-danger/35 bg-danger-bg px-3 py-1.5 text-[12px] font-semibold text-danger-foreground">
+          <AlertTriangle size={14} className="shrink-0" />
+          <span>Warning: Selling below buying cost (-Rs. {Math.round(cost - sell).toLocaleString()} per unit)</span>
+        </div>
+      )
+    }
+
+    const profit = sell - cost
+    const pct = cost > 0 ? Math.round((profit / cost) * 100) : null
+    return (
+      <div className="mt-2 flex items-center gap-1.5 rounded-[8px] border border-success/30 bg-success-bg/70 px-3 py-1.5 text-[12px] font-semibold text-success-foreground">
+        <CheckCircle2 size={14} className="shrink-0" />
+        <span>
+          Profit per unit: Rs. {Math.round(profit).toLocaleString()}
+          {pct !== null ? ` (+${pct}%)` : ''}
+        </span>
+      </div>
+    )
   }
 
   const handleQuickCreateSupplier = async (target) => {
@@ -192,8 +315,6 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
         phone: newSupplierForm.phone.trim(),
         address: newSupplierForm.address.trim()
       })
-      // Refresh both active-only `suppliers` (for item/batch dropdowns) and `allSuppliers`
-      // (for Purchase Invoices / GRN filter) so the new supplier appears everywhere immediately.
       const [activeSupps, fullSupps] = await Promise.all([
         window.omega.inventory.getSuppliers({ includeInactive: false }),
         window.omega.inventory.getSuppliers({ includeInactive: showInactiveSuppliers })
@@ -209,6 +330,7 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
       }
       setNewSupplierForm({ name: '', phone: '', address: '' })
       setSupplierQuickAddTarget(null)
+      toast.success('Supplier added and selected.')
     } catch (err) {
       setFormError(err.message || 'Failed to create supplier.')
     } finally {
@@ -217,13 +339,12 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
   }
 
   const renderSupplierField = (target, label, selectedId, onChangeId) => (
-    <div className="form-group">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-        <label className="form-label" style={{ margin: 0 }}>{label}</label>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          style={{ padding: '2px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+    <div>
+      <div className="mb-1.5 flex items-center justify-between">
+        <Label className="mb-0">{label}</Label>
+        <Button
+          size="xs"
+          variant="secondary"
           onClick={() => {
             setFormError('')
             setNewSupplierForm({ name: '', phone: '', address: '' })
@@ -232,58 +353,57 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
         >
           <Plus size={11} />
           <span>{supplierQuickAddTarget === target ? 'Close' : 'Add Supplier'}</span>
-        </button>
+        </Button>
       </div>
-      <select
-        className="form-select"
-        value={selectedId}
-        onChange={(e) => onChangeId(e.target.value)}
+      <Select
+        value={selectedId ? String(selectedId) : '__none__'}
+        onValueChange={(val) => onChangeId(val === '__none__' ? '' : val)}
       >
-        <option value="">-- None / Select Supplier --</option>
-        {suppliers.map((s) => (
-          <option key={s.id} value={s.id}>{s.name}</option>
-        ))}
-      </select>
+        <SelectTrigger>
+          <SelectValue placeholder="-- None / Select Supplier --" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__none__">-- None / Select Supplier --</SelectItem>
+          {suppliers.map((s) => (
+            <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       {supplierQuickAddTarget === target && (
-        <div style={{ marginTop: '8px', padding: '10px', background: 'var(--bg-main)', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
-          <div style={{ fontSize: '11px', fontWeight: 700, marginBottom: '6px', color: 'var(--text-main)' }}>
-            Quick Add Supplier
-          </div>
-          <div className="form-row" style={{ marginBottom: '6px' }}>
-            <input
+        <div className="mt-2 rounded-[8px] border border-border bg-background p-2.5">
+          <div className="mb-1.5 text-[11px] font-bold text-foreground">Quick Add Supplier</div>
+          <div className="mb-2 grid grid-cols-2 gap-2">
+            <Input
               type="text"
-              className="form-input"
-              style={{ fontSize: '12px', padding: '6px 8px' }}
+              className="h-8 text-[12px]"
               value={newSupplierForm.name}
               onChange={(e) => setNewSupplierForm({ ...newSupplierForm, name: e.target.value })}
               placeholder="Supplier name *"
             />
-            <input
+            <Input
               type="text"
-              className="form-input"
-              style={{ fontSize: '12px', padding: '6px 8px' }}
+              className="h-8 text-[12px]"
               value={newSupplierForm.phone}
               onChange={(e) => setNewSupplierForm({ ...newSupplierForm, phone: e.target.value })}
               placeholder="Phone (optional)"
             />
           </div>
-          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
+          <div className="flex justify-end gap-1.5">
+            <Button
+              size="xs"
+              variant="secondary"
               onClick={() => setSupplierQuickAddTarget(null)}
               disabled={isCreatingSupplier}
             >
               Cancel
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
+            </Button>
+            <Button
+              size="xs"
               onClick={() => handleQuickCreateSupplier(target)}
               disabled={isCreatingSupplier}
             >
               {isCreatingSupplier ? 'Adding...' : 'Save Supplier'}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -319,17 +439,17 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
     }
 
     let initialBatch = null
-    const trimmedQty = String(itemForm.initialQty ?? '').trim()
-    if (trimmedQty !== '') {
+    if (hasOpeningStock) {
+      const trimmedQty = String(itemForm.initialQty ?? '').trim()
       const initQ = Number(trimmedQty)
-      if (!Number.isFinite(initQ) || initQ <= 0) {
-        setFormError('Initial batch quantity must be greater than 0.')
+      if (trimmedQty === '' || !Number.isFinite(initQ) || initQ <= 0) {
+        setFormError('Quantity on hand must be a positive number greater than 0.')
         return
       }
       const trimmedCost = String(itemForm.initialUnitCost ?? '').trim()
       const initCost = Number(trimmedCost)
       if (trimmedCost === '' || !Number.isFinite(initCost) || initCost < 0) {
-        setFormError('Initial unit cost is required when adding an initial stock batch.')
+        setFormError('Buying cost per unit is required when entering opening stock.')
         return
       }
       initialBatch = {
@@ -353,6 +473,7 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
       })
 
       setIsAddItemOpen(false)
+      setHasOpeningStock(false)
       setItemForm({
         sku: '',
         name: '',
@@ -364,6 +485,7 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
         initialQty: '',
         initialUnitCost: ''
       })
+      toast.success('Inventory item created.')
       loadInventory()
     } catch (err) {
       setFormError(err.message || 'Failed to create item.')
@@ -390,14 +512,25 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
     const trimmedCost = String(batchForm.unitCost ?? '').trim()
     const cost = Number(trimmedCost)
     if (trimmedCost === '' || !Number.isFinite(cost) || cost < 0) {
-      setFormError('Unit cost price is required and must be a non-negative number.')
+      setFormError('Buying cost per unit is required and must be a non-negative number.')
       return
     }
+
+    const trimmedSell = String(batchForm.sellingPrice ?? '').trim()
+    const parsedSell = trimmedSell !== '' ? Number(trimmedSell) : null
+    if (trimmedSell !== '' && (!Number.isFinite(parsedSell) || parsedSell < 0)) {
+      setFormError('Selling price must be a non-negative number.')
+      return
+    }
+
+    const itemId = parseInt(batchForm.inventoryItemId, 10)
+    const itemPool = allItems.length > 0 ? allItems : items
+    const prevItem = itemPool.find((i) => Number(i.id) === itemId)
 
     try {
       setIsSubmitting(true)
       await window.omega.inventory.receiveBatch({
-        inventoryItemId: parseInt(batchForm.inventoryItemId, 10),
+        inventoryItemId: itemId,
         batchNo: batchForm.batchNo.trim(),
         supplierId: batchForm.supplierId ? parseInt(batchForm.supplierId, 10) : null,
         supplierDocumentNo: batchForm.supplierDocumentNo.trim(),
@@ -408,9 +541,20 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
         notes: batchForm.notes.trim()
       })
 
+      if (parsedSell !== null && prevItem && parsedSell !== Number(prevItem.currentSellingPrice)) {
+        try {
+          await window.omega.inventory.updateItem(itemId, { currentSellingPrice: parsedSell })
+          toast.success('Stock batch received and selling price updated.')
+        } catch (updateErr) {
+          toast.warning(`Stock batch received, but selling price could not be updated: ${updateErr.message || 'Unknown error'}`)
+        }
+      } else {
+        toast.success('Stock batch received.')
+      }
+
       setIsReceiveBatchOpen(false)
       loadInventory()
-      if (selectedItemDetail && selectedItemDetail.id === parseInt(batchForm.inventoryItemId, 10)) {
+      if (selectedItemDetail && selectedItemDetail.id === itemId) {
         openItemDetail(selectedItemDetail.id)
       }
     } catch (err) {
@@ -460,6 +604,7 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
         notes: itemForm.notes.trim()
       })
       setEditingItem(null)
+      toast.success('Item master updated.')
       loadInventory()
       if (selectedItemDetail && selectedItemDetail.id === editingItem.id) {
         openItemDetail(editingItem.id)
@@ -491,6 +636,7 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
           address: supplierForm.address.trim(),
           notes: supplierForm.notes.trim()
         })
+        toast.success('Supplier updated.')
       } else {
         const created = await window.omega.inventory.createSupplier({
           name: trimmedName,
@@ -506,13 +652,13 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
             setBatchForm((prev) => ({ ...prev, supplierId: String(created.id) }))
           }
         }
+        toast.success('Supplier saved.')
       }
 
       setIsAddSupplierOpen(false)
       setEditingSupplier(null)
       setSupplierForm({ name: '', phone: '', address: '', notes: '' })
       setSupplierTargetContext(null)
-      // Refresh full inventory data so both active-only `suppliers` and `allSuppliers` stay in sync.
       loadInventory()
     } catch (err) {
       setSupplierFormError(err.message || 'Failed to save supplier.')
@@ -521,7 +667,6 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
     }
   }
 
-  // Stock Danger List computed summary (SCRUM-28)
   const outOfStockCount = dangerItems.filter((i) => (i.totalStock || 0) <= 0).length
   const estimatedRestockCost = dangerItems.reduce((sum, i) => {
     const unitCostEstimate = i.weightedUnitCost > 0 ? i.weightedUnitCost : (i.currentSellingPrice || 0) * 0.7
@@ -529,84 +674,65 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
   }, 0)
 
   return (
-    <div className="content-scrollable">
+    <div className="flex-1 overflow-y-auto px-8 pt-6 pb-10">
       {/* KPI Cards Row */}
-      <div className="kpi-grid">
-        <div className="kpi-card" style={{ '--accent-color': 'var(--primary)' }}>
-          <div className="kpi-label">Total Item Masters</div>
-          <div className="kpi-value">{summary.totalItems}</div>
-          <div className="kpi-subtext">Registered catalog parts</div>
-        </div>
-
-        <div
-          className="kpi-card"
-          style={{ '--accent-color': 'var(--danger)', cursor: 'pointer' }}
+      <div className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-4">
+        <KpiCard
+          label="Total Item Masters"
+          value={summary.totalItems}
+          subtext="Registered catalog parts"
+          accent="primary"
+        />
+        <KpiCard
+          label="Low-Stock Danger List"
+          value={summary.lowStockCount}
+          valueClassName={summary.lowStockCount > 0 ? 'text-danger' : 'text-foreground'}
+          subtext={outOfStockCount > 0 ? `${outOfStockCount} out of stock • Click to reorder` : 'Below reorder minimum'}
+          accent="danger"
           onClick={() => setActiveView('danger')}
           title="Click to open Stock Danger List"
-        >
-          <div className="kpi-label">Low-Stock Danger List</div>
-          <div className="kpi-value" style={{ color: summary.lowStockCount > 0 ? 'var(--danger)' : 'var(--text-main)' }}>
-            {summary.lowStockCount}
-          </div>
-          <div className="kpi-subtext">
-            {outOfStockCount > 0 ? `${outOfStockCount} out of stock • Click to reorder` : 'Below reorder minimum'}
-          </div>
-        </div>
-
-        <div className="kpi-card" style={{ '--accent-color': 'var(--warning)' }}>
-          <div className="kpi-label">Stock Valuation (Cost)</div>
-          <div className="kpi-value" style={{ fontSize: '20px' }}>
-            Rs. {Math.round(summary.totalStockValuation).toLocaleString()}
-          </div>
-          <div className="kpi-subtext">Sum of active FIFO batch costs</div>
-        </div>
-
-        <div className="kpi-card" style={{ '--accent-color': 'var(--success)' }}>
-          <div className="kpi-label">Potential Sales Value</div>
-          <div className="kpi-value" style={{ fontSize: '20px' }}>
-            Rs. {Math.round(summary.totalPotentialSalesValue).toLocaleString()}
-          </div>
-          <div className="kpi-subtext">Current selling price valuation</div>
-        </div>
+        />
+        <KpiCard
+          label="Stock Valuation (Cost)"
+          value={`Rs. ${Math.round(summary.totalStockValuation).toLocaleString()}`}
+          valueClassName="text-[20px]"
+          subtext="Sum of active FIFO batch costs"
+          accent="warning"
+        />
+        <KpiCard
+          label="Potential Sales Value"
+          value={`Rs. ${Math.round(summary.totalPotentialSalesValue).toLocaleString()}`}
+          valueClassName="text-[20px]"
+          subtext="Current selling price valuation"
+          accent="success"
+        />
       </div>
 
-      {/* View Switcher Tabs (SCRUM-24, SCRUM-25, SCRUM-28) */}
-      <div className="toolbar" style={{ marginBottom: '14px', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'nowrap', gap: '10px' }}>
-        <div className="filter-chips" style={{ flexWrap: 'nowrap' }}>
-          <button
-            type="button"
-            className={`chip ${activeView === 'catalog' ? 'active' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-            onClick={() => setActiveView('catalog')}
-          >
+      {/* View Switcher & Actions Toolbar */}
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <FilterChip active={activeView === 'catalog'} onClick={() => setActiveView('catalog')}>
             <Package size={14} />
             <span>All Stock Items ({summary.totalItems})</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${summary.lowStockCount > 0 ? 'chip-danger' : ''} ${activeView === 'danger' ? 'active' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+          </FilterChip>
+          <FilterChip
+            active={activeView === 'danger'}
+            danger={summary.lowStockCount > 0}
             onClick={() => setActiveView('danger')}
           >
             <AlertTriangle size={14} />
             <span>Stock Danger List ({summary.lowStockCount})</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${activeView === 'purchases' ? 'active' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-            onClick={() => setActiveView('purchases')}
-          >
+          </FilterChip>
+          <FilterChip active={activeView === 'purchases'} onClick={() => setActiveView('purchases')}>
             <Receipt size={14} />
             <span>Purchase Invoices / GRN ({purchaseBatches.length})</span>
-          </button>
+          </FilterChip>
         </div>
 
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'nowrap', flexShrink: 0 }}>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
             onClick={() => {
               setEditingSupplier(null)
               setSupplierFormError('')
@@ -618,13 +744,11 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
           >
             <Building2 size={14} />
             <span>+ Add Supplier</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
             onClick={() => {
-              // Fall back to unfiltered `allItems` if active catalog filters yield no rows
               const target = items[0] || allItems[0]
               if (target) {
                 openReceiveBatchFor(target)
@@ -635,15 +759,14 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
           >
             <Plus size={14} />
             <span>Receive Stock (GRN)</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+          </Button>
+          <Button
+            size="sm"
             onClick={() => {
               setFormError('')
               setToolbarNotice('')
               setSupplierQuickAddTarget(null)
+              setHasOpeningStock(false)
               setItemForm({
                 sku: '',
                 name: '',
@@ -660,431 +783,376 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
           >
             <Plus size={14} />
             <span>Add New Item</span>
-          </button>
+          </Button>
         </div>
       </div>
 
       {toolbarNotice && (
-        <div style={{ background: '#FEF3C7', color: '#92400E', padding: '10px 14px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px', border: '1px solid #FCD34D' }}>
+        <Alert variant="warning" className="mb-3.5 border-[#FCD34D] bg-[#FEF3C7] text-[#92400E]">
           {toolbarNotice}
-        </div>
+        </Alert>
       )}
 
-      {/* =================================================================== */}
-      {/* VIEW 1: ALL STOCK ITEMS CATALOG (SCRUM-24)                          */}
-      {/* =================================================================== */}
+      {/* VIEW 1: ALL STOCK ITEMS CATALOG */}
       {activeView === 'catalog' && (
         <>
-          <div className="toolbar">
-            <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flex: 1, flexWrap: 'wrap' }}>
-              <div className="search-input-wrap">
-                <span className="search-icon"><Search size={14} /></span>
-                <input
-                  type="text"
-                  className="search-input"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search by part name or SKU..."
-                />
-              </div>
+          <div className="mb-4 flex flex-wrap items-center gap-2.5">
+            <SearchInput
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by part name or SKU..."
+            />
 
-              <select
-                className="form-select"
-                style={{ width: 'auto', minWidth: '170px' }}
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-              >
-                <option value="all">All Categories</option>
+            <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+              <SelectTrigger className="w-[210px]">
+                <SelectValue placeholder="All Categories" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Categories</SelectItem>
                 {CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>{cat}</option>
+                  <SelectItem key={cat} value={cat}>{cat}</SelectItem>
                 ))}
-              </select>
+              </SelectContent>
+            </Select>
 
-              <button
-                type="button"
-                className={`chip ${lowStockOnly ? 'active' : ''}`}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                onClick={() => setLowStockOnly(!lowStockOnly)}
-              >
-                <AlertTriangle size={14} />
-                <span>Low Stock Filter</span>
-              </button>
-            </div>
+            <FilterChip active={lowStockOnly} onClick={() => setLowStockOnly(!lowStockOnly)}>
+              <AlertTriangle size={14} />
+              <span>Low Stock Filter</span>
+            </FilterChip>
           </div>
 
-          <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+          <Card className="overflow-hidden">
             {loading ? (
-              <div style={{ padding: '36px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                Loading inventory stock...
+              <div className="space-y-3 p-6">
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-3/4" />
               </div>
             ) : items.length === 0 ? (
-              <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
+              <div className="p-10 text-center text-[13px] text-muted-foreground">
                 No inventory items found. Click &quot;+ Add New Item&quot; to register parts.
               </div>
             ) : (
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>SKU &amp; Category</th>
-                    <th>Part Name &amp; Supplier</th>
-                    <th>In Stock / Min</th>
-                    <th>FIFO Cost</th>
-                    <th>Selling Price</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: 'right' }}>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((item) => {
-                    const isZeroStock = (item.totalStock || 0) <= 0
-                    const avgCost = Math.round(item.weightedUnitCost || 0)
-                    const sellPrice = Math.round(item.currentSellingPrice || 0)
-                    const isBelowCost = avgCost > 0 && sellPrice < avgCost
-                    const marginPct = avgCost > 0 ? Math.round(((sellPrice - avgCost) / avgCost) * 100) : null
-                    return (
-                      <tr key={item.id} style={{ background: isZeroStock ? '#FFF5F5' : item.isLowStock ? '#FFFDF8' : 'transparent' }}>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <div style={{ fontWeight: 700, color: 'var(--text-main)', fontFamily: 'monospace', fontSize: '12px' }}>
-                            {item.sku}
-                          </div>
-                          <span
-                            style={{
-                              display: 'inline-block',
-                              whiteSpace: 'nowrap',
-                              marginTop: '3px',
-                              fontSize: '10px',
-                              fontWeight: 600,
-                              color: 'var(--text-muted)',
-                              background: 'var(--bg-main)',
-                              padding: '2px 7px',
-                              borderRadius: '4px',
-                              border: '1px solid var(--border-color)'
-                            }}
-                          >
-                            {item.category}
-                          </span>
-                        </td>
-                        <td>
-                          <div style={{ fontWeight: 700, color: 'var(--text-main)', lineHeight: 1.3 }}>{item.name}</div>
-                          {item.defaultSupplierName && (
-                            <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                              Supplier: {item.defaultSupplierName}
-                            </div>
-                          )}
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <div>
-                            <span style={{ fontWeight: 800, fontSize: '14px', color: item.isLowStock ? 'var(--danger)' : 'var(--text-main)' }}>
-                              {item.totalStock}
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>SKU &amp; Category</TableHead>
+                      <TableHead>Part Name &amp; Supplier</TableHead>
+                      <TableHead>In Stock / Min</TableHead>
+                      <TableHead>FIFO Cost</TableHead>
+                      <TableHead>Selling Price</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {items.map((item) => {
+                      const isZeroStock = (item.totalStock || 0) <= 0
+                      const avgCost = Math.round(item.weightedUnitCost || 0)
+                      const sellPrice = Math.round(item.currentSellingPrice || 0)
+                      const isBelowCost = avgCost > 0 && sellPrice < avgCost
+                      const marginPct = avgCost > 0 ? Math.round(((sellPrice - avgCost) / avgCost) * 100) : null
+                      return (
+                        <TableRow
+                          key={item.id}
+                          className={
+                            isZeroStock
+                              ? 'bg-[#FFF5F5] hover:bg-[#FEECEC]'
+                              : item.isLowStock
+                                ? 'bg-[#FFFDF8] hover:bg-[#FEF8EC]'
+                                : undefined
+                          }
+                        >
+                          <TableCell className="whitespace-nowrap">
+                            <div className="font-mono text-[12px] font-bold text-foreground">{item.sku}</div>
+                            <span className="mt-1 inline-block whitespace-nowrap rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                              {item.category}
                             </span>
-                            <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginLeft: '4px' }}>
-                              ({item.activeBatchesCount} {item.activeBatchesCount === 1 ? 'batch' : 'batches'})
-                            </span>
-                          </div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '1px' }}>
-                            Min level: {item.minimumStockLevel} units
-                          </div>
-                        </td>
-                        <td style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap', fontWeight: 600 }}>
-                          {avgCost > 0 ? `Rs. ${avgCost.toLocaleString()}` : '—'}
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <div style={{ fontWeight: 700, color: isBelowCost ? 'var(--danger-text)' : 'var(--text-main)' }}>
-                            Rs. {sellPrice.toLocaleString()}
-                          </div>
-                          {isBelowCost ? (
-                            <div
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                marginTop: '2px',
-                                fontSize: '10px',
-                                fontWeight: 700,
-                                color: 'var(--danger-text)',
-                                background: 'var(--danger-bg)',
-                                padding: '1px 6px',
-                                borderRadius: '4px',
-                                border: '1px solid rgba(227, 87, 87, 0.35)'
-                              }}
-                            >
-                              <AlertTriangle size={11} />
-                              <span>Loss: -Rs. {(avgCost - sellPrice).toLocaleString()}</span>
+                          </TableCell>
+                          <TableCell>
+                            <div className="font-bold leading-[1.3] text-foreground">{item.name}</div>
+                            {item.defaultSupplierName && (
+                              <div className="mt-0.5 text-[11px] text-muted-foreground">
+                                Supplier: {item.defaultSupplierName}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <div>
+                              <span className={cn('text-[14px] font-extrabold', item.isLowStock ? 'text-danger' : 'text-foreground')}>
+                                {item.totalStock}
+                              </span>
+                              <span className="ml-1 text-[11px] text-muted-foreground">
+                                ({item.activeBatchesCount} {item.activeBatchesCount === 1 ? 'batch' : 'batches'})
+                              </span>
                             </div>
-                          ) : marginPct !== null ? (
-                            <div style={{ fontSize: '11px', color: 'var(--success-text)', fontWeight: 600 }}>
-                              +{marginPct}% margin
+                            <div className="text-[11px] text-muted-foreground">
+                              Min level: {item.minimumStockLevel} units
                             </div>
-                          ) : null}
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <Badge
-                            status={isZeroStock ? 'out_of_stock' : item.isLowStock ? 'low_stock' : 'in_stock'}
-                            text={isZeroStock ? 'Out of Stock' : item.isLowStock ? 'Low Stock' : 'In Stock'}
-                          />
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-                          <div style={{ display: 'inline-flex', gap: '6px', flexWrap: 'nowrap' }}>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => openItemDetail(item.id)}
-                            >
-                              Batches ({item.activeBatchesCount})
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              onClick={() => openReceiveBatchFor(item)}
-                            >
-                              + Receive
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap font-semibold text-muted-foreground">
+                            {avgCost > 0 ? `Rs. ${avgCost.toLocaleString()}` : '—'}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <div className={cn('font-bold', isBelowCost ? 'text-danger-foreground' : 'text-foreground')}>
+                              Rs. {sellPrice.toLocaleString()}
+                            </div>
+                            {isBelowCost ? (
+                              <div className="mt-0.5 inline-flex items-center gap-1 rounded border border-danger/35 bg-danger-bg px-1.5 py-0.5 text-[10px] font-bold text-danger-foreground">
+                                <AlertTriangle size={11} />
+                                <span>Loss: -Rs. {(avgCost - sellPrice).toLocaleString()}</span>
+                              </div>
+                            ) : marginPct !== null ? (
+                              <div className="text-[11px] font-semibold text-success-foreground">
+                                +{marginPct}% margin
+                              </div>
+                            ) : null}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <Badge
+                              status={isZeroStock ? 'out_of_stock' : item.isLowStock ? 'low_stock' : 'in_stock'}
+                              text={isZeroStock ? 'Out of Stock' : item.isLowStock ? 'Low Stock' : 'In Stock'}
+                            />
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-right">
+                            <div className="inline-flex flex-nowrap gap-1.5">
+                              <Button size="sm" variant="secondary" onClick={() => openItemDetail(item.id)}>
+                                Batches ({item.activeBatchesCount})
+                              </Button>
+                              <Button size="sm" onClick={() => openReceiveBatchFor(item)}>
+                                + Receive
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
             )}
-          </div>
+          </Card>
         </>
       )}
 
-      {/* =================================================================== */}
-      {/* VIEW 2: STOCK DANGER LIST / LOW-STOCK REPLENISHMENT (SCRUM-28)      */}
-      {/* =================================================================== */}
+      {/* VIEW 2: STOCK DANGER LIST */}
       {activeView === 'danger' && (
-        <div>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: '14px',
-              marginBottom: '16px',
-              padding: '16px 20px',
-              background: '#FFF5F5',
-              border: '1px solid rgba(227, 87, 87, 0.35)',
-              borderRadius: 'var(--radius-lg)'
-            }}
-          >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-3.5 rounded-[14px] border border-danger/35 bg-[#FFF5F5] px-5 py-4 sm:grid-cols-3">
             <div>
-              <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--danger-text)', textTransform: 'uppercase' }}>
+              <div className="text-[11px] font-bold uppercase text-danger-foreground">
                 Critical Danger Items (At / Below Reorder Level)
               </div>
-              <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--danger)', marginTop: '4px' }}>
+              <div className="mt-1 text-[24px] font-extrabold text-danger">
                 {dangerItems.length} {dangerItems.length === 1 ? 'Part' : 'Parts'}
               </div>
             </div>
             <div>
-              <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--danger-text)', textTransform: 'uppercase' }}>
+              <div className="text-[11px] font-bold uppercase text-danger-foreground">
                 Completely Depleted (0 Stock)
               </div>
-              <div style={{ fontSize: '24px', fontWeight: 800, color: outOfStockCount > 0 ? 'var(--danger)' : 'var(--text-main)', marginTop: '4px' }}>
+              <div className={cn('mt-1 text-[24px] font-extrabold', outOfStockCount > 0 ? 'text-danger' : 'text-foreground')}>
                 {outOfStockCount} {outOfStockCount === 1 ? 'Part' : 'Parts'}
               </div>
             </div>
             <div>
-              <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--danger-text)', textTransform: 'uppercase' }}>
+              <div className="text-[11px] font-bold uppercase text-danger-foreground">
                 Est. Replenishment Budget
               </div>
-              <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
+              <div className="mt-1 text-[22px] font-extrabold text-foreground">
                 Rs. {Math.round(estimatedRestockCost).toLocaleString()}
               </div>
             </div>
           </div>
 
-          <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
-            <div className="card-header" style={{ padding: '16px 20px', margin: 0 }}>
+          <Card className="overflow-hidden">
+            <CardHeader>
               <div>
-                <h3 className="card-title" style={{ color: 'var(--danger-text)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <CardTitle className="inline-flex items-center gap-1.5 text-danger-foreground">
                   <AlertTriangle size={16} />
                   <span>Stock Danger &amp; Reorder Action List</span>
-                </h3>
-                <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                </CardTitle>
+                <div className="mt-0.5 text-[12px] text-muted-foreground">
                   Items where current stock is equal to or below the minimum reorder threshold
                 </div>
               </div>
-            </div>
+            </CardHeader>
 
             {dangerItems.length === 0 ? (
-              <div style={{ padding: '40px', textAlign: 'center', color: 'var(--success-text)', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+              <div className="flex items-center justify-center gap-1.5 p-10 text-center text-[13px] font-semibold text-success-foreground">
                 <CheckCircle2 size={16} />
                 <span>All inventory items are currently above their minimum reorder levels!</span>
               </div>
             ) : (
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Part Name, SKU &amp; Category</th>
-                    <th>Stock vs Min</th>
-                    <th>Shortfall</th>
-                    <th>Suggested Order</th>
-                    <th>Preferred Supplier</th>
-                    <th>Urgency</th>
-                    <th style={{ textAlign: 'right' }}>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dangerItems.map((item) => {
-                    const isZero = (item.totalStock || 0) <= 0
-                    return (
-                      <tr key={item.id} style={{ background: isZero ? '#FFF0F0' : '#FFFDF8' }}>
-                        <td>
-                          <div style={{ fontWeight: 700, lineHeight: 1.3 }}>{item.name}</div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '3px' }}>
-                            <span style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--text-main)' }}>{item.sku}</span>
-                            {' • '}
-                            <span>{item.category}</span>
-                          </div>
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <span style={{ fontWeight: 800, fontSize: '15px', color: 'var(--danger)' }}>
-                            {item.totalStock}
-                          </span>
-                          <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                            {' '}/ {item.minimumStockLevel} min
-                          </span>
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <span style={{ fontWeight: 700, color: 'var(--danger-text)' }}>
-                            {item.shortfallQty > 0 ? `-${item.shortfallQty} units` : 'At limit'}
-                          </span>
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <span style={{ display: 'inline-block', whiteSpace: 'nowrap', fontWeight: 800, color: 'var(--primary)', background: 'var(--primary-light)', padding: '3px 8px', borderRadius: '6px' }}>
-                            +{item.recommendedReorderQty} units
-                          </span>
-                        </td>
-                        <td>
-                          {item.defaultSupplierName ? (
-                            <div>
-                              <div style={{ fontWeight: 600 }}>{item.defaultSupplierName}</div>
-                              <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                                {item.defaultSupplierPhone || 'No phone on file'}
-                              </div>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Part Name, SKU &amp; Category</TableHead>
+                      <TableHead>Stock vs Min</TableHead>
+                      <TableHead>Shortfall</TableHead>
+                      <TableHead>Suggested Order</TableHead>
+                      <TableHead>Preferred Supplier</TableHead>
+                      <TableHead>Urgency</TableHead>
+                      <TableHead className="text-right">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {dangerItems.map((item) => {
+                      const isZero = (item.totalStock || 0) <= 0
+                      return (
+                        <TableRow
+                          key={item.id}
+                          className={isZero ? 'bg-[#FFF0F0] hover:bg-[#FEE4E4]' : 'bg-[#FFFDF8] hover:bg-[#FEF8EC]'}
+                        >
+                          <TableCell>
+                            <div className="font-bold leading-[1.3]">{item.name}</div>
+                            <div className="mt-0.5 text-[11px] text-muted-foreground">
+                              <span className="font-mono font-bold text-foreground">{item.sku}</span>
+                              {' • '}
+                              <span>{item.category}</span>
                             </div>
-                          ) : (
-                            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Unassigned</span>
-                          )}
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <Badge
-                            status={isZero ? 'out_of_stock' : 'low_stock'}
-                            text={isZero ? 'Out of Stock' : 'Low Stock'}
-                          />
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                            onClick={() => openReceiveBatchFor(item, true)}
-                          >
-                            <Plus size={13} />
-                            <span>Replenish (+{item.recommendedReorderQty})</span>
-                          </button>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <span className="text-[15px] font-extrabold text-danger">{item.totalStock}</span>
+                            <span className="text-[12px] font-semibold text-muted-foreground">
+                              {' '}/ {item.minimumStockLevel} min
+                            </span>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap font-bold text-danger-foreground">
+                            {item.shortfallQty > 0 ? `-${item.shortfallQty} units` : 'At limit'}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <span className="inline-block whitespace-nowrap rounded-[6px] bg-accent px-2 py-0.5 font-extrabold text-primary">
+                              +{item.recommendedReorderQty} units
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            {item.defaultSupplierName ? (
+                              <div>
+                                <div className="font-semibold">{item.defaultSupplierName}</div>
+                                <div className="text-[11px] text-muted-foreground">
+                                  {item.defaultSupplierPhone || 'No phone on file'}
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-[12px] text-muted-foreground">Unassigned</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <Badge
+                              status={isZero ? 'out_of_stock' : 'low_stock'}
+                              text={isZero ? 'Out of Stock' : 'Low Stock'}
+                            />
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-right">
+                            <Button size="sm" onClick={() => openReceiveBatchFor(item, true)}>
+                              <Plus size={13} />
+                              <span>Replenish (+{item.recommendedReorderQty})</span>
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
             )}
-          </div>
+          </Card>
         </div>
       )}
 
-      {/* =================================================================== */}
-      {/* VIEW 3: SUPPLIER PURCHASE INVOICES / GRN LOG (SCRUM-25)             */}
-      {/* =================================================================== */}
+      {/* VIEW 3: SUPPLIER PURCHASE INVOICES / GRN LOG */}
       {activeView === 'purchases' && (
-        <div className="card" style={{ padding: 0, overflowX: 'auto', margin: 0 }}>
-          <div className="card-header" style={{ padding: '16px 20px', margin: 0, flexWrap: 'wrap', gap: '12px' }}>
+        <Card className="overflow-hidden">
+          <CardHeader className="flex-wrap">
             <div>
-              <h3 className="card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <CardTitle className="inline-flex items-center gap-1.5">
                 <Receipt size={16} />
                 <span>Supplier Purchase Invoices &amp; GRN Batch Log</span>
-              </h3>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+              </CardTitle>
+              <div className="mt-0.5 text-[12px] text-muted-foreground">
                 History of stock batches received from suppliers with GRN / Supplier Invoice references
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <input
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
                 type="text"
-                className="form-input"
-                style={{ width: '220px', padding: '6px 10px', fontSize: '12px' }}
+                className="h-8.5 w-[220px] text-[12px]"
                 placeholder="Search GRN #, Batch #, or Part..."
                 value={purchaseSearch}
                 onChange={(e) => setPurchaseSearch(e.target.value)}
               />
-              <select
-                className="form-select"
-                style={{ width: 'auto', minWidth: '180px', padding: '6px 10px', fontSize: '12px' }}
-                value={purchaseFilterSupplierId}
-                onChange={(e) => setPurchaseFilterSupplierId(e.target.value)}
+              <Select
+                value={purchaseFilterSupplierId ? String(purchaseFilterSupplierId) : '__all__'}
+                onValueChange={(val) => setPurchaseFilterSupplierId(val === '__all__' ? '' : val)}
               >
-                <option value="">All Suppliers</option>
-                {allSuppliers.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
+                <SelectTrigger size="sm" className="h-8.5 w-[190px]">
+                  <SelectValue placeholder="All Suppliers" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All Suppliers</SelectItem>
+                  {allSuppliers.map((s) => (
+                    <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-          </div>
+          </CardHeader>
 
           {purchaseBatches.length === 0 ? (
-            <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)' }}>
+            <div className="p-8 text-center text-[13px] text-muted-foreground">
               No supplier purchase batches match the selected filters.
             </div>
           ) : (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Received Date</th>
-                  <th>GRN / Batch No</th>
-                  <th>Supplier</th>
-                  <th>Part &amp; SKU</th>
-                  <th>Received / Left</th>
-                  <th>Unit Cost</th>
-                  <th style={{ textAlign: 'right' }}>Total Cost</th>
-                </tr>
-              </thead>
-              <tbody>
-                {purchaseBatches.map((b) => (
-                  <tr key={b.id}>
-                    <td style={{ fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{b.receivedAt}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <div style={{ fontWeight: 700, color: 'var(--primary)', fontFamily: 'monospace', fontSize: '12px' }}>
-                        {b.supplierDocumentNo || '—'}
-                      </div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontFamily: 'monospace', marginTop: '1px' }}>
-                        {b.batchNo}
-                      </div>
-                    </td>
-                    <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{b.supplierName}</td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{b.itemName}</div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontFamily: 'monospace' }}>{b.itemSku}</div>
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <span style={{ fontWeight: 700 }}>{b.receivedQty}</span>
-                      <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}> rcvd • </span>
-                      <span style={{ color: b.remainingQty > 0 ? 'var(--success-text)' : 'var(--text-muted)', fontWeight: 700 }}>
-                        {b.remainingQty} left
-                      </span>
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>Rs. {Number(b.unitCost || 0).toLocaleString()}</td>
-                    <td style={{ fontWeight: 800, whiteSpace: 'nowrap', textAlign: 'right' }}>
-                      Rs. {Math.round(b.totalCost || 0).toLocaleString()}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Received Date</TableHead>
+                    <TableHead>GRN / Batch No</TableHead>
+                    <TableHead>Supplier</TableHead>
+                    <TableHead>Part &amp; SKU</TableHead>
+                    <TableHead>Received / Left</TableHead>
+                    <TableHead>Unit Cost</TableHead>
+                    <TableHead className="text-right">Total Cost</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {purchaseBatches.map((b) => (
+                    <TableRow key={b.id}>
+                      <TableCell className="whitespace-nowrap text-[12px] text-muted-foreground">{b.receivedAt}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <div className="font-mono text-[12px] font-bold text-primary">
+                          {b.supplierDocumentNo || '—'}
+                        </div>
+                        <div className="font-mono text-[11px] text-muted-foreground">{b.batchNo}</div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap font-semibold">{b.supplierName}</TableCell>
+                      <TableCell>
+                        <div className="font-semibold">{b.itemName}</div>
+                        <div className="font-mono text-[11px] text-muted-foreground">{b.itemSku}</div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <span className="font-bold">{b.receivedQty}</span>
+                        <span className="text-[11px] text-muted-foreground"> rcvd • </span>
+                        <span className={cn('font-bold', b.remainingQty > 0 ? 'text-success-foreground' : 'text-muted-foreground')}>
+                          {b.remainingQty} left
+                        </span>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">Rs. {Number(b.unitCost || 0).toLocaleString()}</TableCell>
+                      <TableCell className="whitespace-nowrap text-right font-extrabold">
+                        Rs. {Math.round(b.totalCost || 0).toLocaleString()}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
-        </div>
+        </Card>
       )}
 
       {/* Item Detail / Batch Breakdown Modal */}
@@ -1095,11 +1163,9 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
           size="lg"
           onClose={() => setSelectedItemDetail(null)}
           footer={
-            <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+            <div className="flex w-full justify-between">
+              <Button
+                variant="secondary"
                 onClick={() => {
                   setFormError('')
                   setToolbarNotice('')
@@ -1118,86 +1184,85 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
               >
                 <Pencil size={13} />
                 <span>Edit Item Master</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                onClick={() => openReceiveBatchFor(selectedItemDetail)}
-              >
+              </Button>
+              <Button onClick={() => openReceiveBatchFor(selectedItemDetail)}>
                 <Plus size={14} />
                 <span>Receive New Batch for this Item</span>
-              </button>
+              </Button>
             </div>
           }
         >
-          <div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '14px', marginBottom: '20px', padding: '14px', background: 'var(--bg-main)', borderRadius: 'var(--radius-md)' }}>
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-3.5 rounded-[10px] bg-background p-3.5 sm:grid-cols-4">
               <div>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>TOTAL STOCK</div>
-                <div style={{ fontWeight: 800, fontSize: '16px', color: selectedItemDetail.isLowStock ? 'var(--danger)' : 'var(--text-main)' }}>
+                <div className="text-[11px] font-semibold text-muted-foreground">TOTAL STOCK</div>
+                <div className={cn('text-[16px] font-extrabold', selectedItemDetail.isLowStock ? 'text-danger' : 'text-foreground')}>
                   {selectedItemDetail.totalStock} units
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>SELLING PRICE</div>
-                <div style={{ fontWeight: 700, fontSize: '14px' }}>Rs. {selectedItemDetail.currentSellingPrice?.toLocaleString()}</div>
+                <div className="text-[11px] font-semibold text-muted-foreground">SELLING PRICE</div>
+                <div className="text-[14px] font-bold">Rs. {selectedItemDetail.currentSellingPrice?.toLocaleString()}</div>
               </div>
               <div>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>STOCK VALUATION</div>
-                <div style={{ fontWeight: 700, fontSize: '14px' }}>Rs. {Math.round(selectedItemDetail.totalCostValuation).toLocaleString()}</div>
+                <div className="text-[11px] font-semibold text-muted-foreground">STOCK VALUATION</div>
+                <div className="text-[14px] font-bold">Rs. {Math.round(selectedItemDetail.totalCostValuation).toLocaleString()}</div>
               </div>
               <div>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>REORDER THRESHOLD</div>
-                <div style={{ fontWeight: 700, fontSize: '14px' }}>{selectedItemDetail.minimumStockLevel} units</div>
+                <div className="text-[11px] font-semibold text-muted-foreground">REORDER THRESHOLD</div>
+                <div className="text-[14px] font-bold">{selectedItemDetail.minimumStockLevel} units</div>
               </div>
             </div>
 
-            <h4 style={{ margin: '0 0 10px 0', fontSize: '14px', fontWeight: 700 }}>
-              Batch Tracking (FIFO Cost Allocation)
-            </h4>
+            <div>
+              <h4 className="m-0 mb-2.5 text-[14px] font-bold">
+                Batch Tracking (FIFO Cost Allocation)
+              </h4>
 
-            {selectedItemDetail.batches?.length === 0 ? (
-              <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-muted)' }}>
-                No stock batches received yet. Click &quot;+ Receive New Batch&quot; to add stock.
-              </p>
-            ) : (
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Batch No</th>
-                    <th>Received Date</th>
-                    <th>Supplier</th>
-                    <th>GRN / Doc No</th>
-                    <th>Unit Cost</th>
-                    <th>Received Qty</th>
-                    <th>Remaining Qty</th>
-                    <th>Batch Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selectedItemDetail.batches.map((b) => (
-                    <tr key={b.id}>
-                      <td style={{ fontWeight: 700 }}>{b.batchNo}</td>
-                      <td>{b.receivedAt}</td>
-                      <td>{b.supplierName || '—'}</td>
-                      <td>{b.supplierDocumentNo || '—'}</td>
-                      <td style={{ fontWeight: 600 }}>Rs. {b.unitCost.toLocaleString()}</td>
-                      <td>{b.receivedQty}</td>
-                      <td style={{ fontWeight: 800, color: b.remainingQty > 0 ? 'var(--primary)' : 'var(--text-muted)' }}>
-                        {b.remainingQty}
-                      </td>
-                      <td>
-                        <Badge
-                          status={b.remainingQty > 0 ? 'available' : 'off_duty'}
-                          text={b.remainingQty > 0 ? 'Active Stock' : 'Depleted'}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+              {selectedItemDetail.batches?.length === 0 ? (
+                <p className="m-0 text-[13px] text-muted-foreground">
+                  No stock batches received yet. Click &quot;+ Receive New Batch&quot; to add stock.
+                </p>
+              ) : (
+                <div className="overflow-x-auto rounded-[10px] border border-border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Batch No</TableHead>
+                        <TableHead>Received Date</TableHead>
+                        <TableHead>Supplier</TableHead>
+                        <TableHead>GRN / Doc No</TableHead>
+                        <TableHead>Unit Cost</TableHead>
+                        <TableHead>Received Qty</TableHead>
+                        <TableHead>Remaining Qty</TableHead>
+                        <TableHead>Batch Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {selectedItemDetail.batches.map((b) => (
+                        <TableRow key={b.id}>
+                          <TableCell className="font-bold">{b.batchNo}</TableCell>
+                          <TableCell>{b.receivedAt}</TableCell>
+                          <TableCell>{b.supplierName || '—'}</TableCell>
+                          <TableCell>{b.supplierDocumentNo || '—'}</TableCell>
+                          <TableCell className="font-semibold">Rs. {b.unitCost.toLocaleString()}</TableCell>
+                          <TableCell>{b.receivedQty}</TableCell>
+                          <TableCell className={cn('font-extrabold', b.remainingQty > 0 ? 'text-primary' : 'text-muted-foreground')}>
+                            {b.remainingQty}
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              status={b.remainingQty > 0 ? 'available' : 'off_duty'}
+                              text={b.remainingQty > 0 ? 'Active Stock' : 'Depleted'}
+                            />
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </div>
           </div>
         </Modal>
       )}
@@ -1211,37 +1276,22 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
           onClose={() => setIsAddItemOpen(false)}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setIsAddItemOpen(false)}
-                disabled={isSubmitting}
-              >
+              <Button variant="secondary" onClick={() => setIsAddItemOpen(false)} disabled={isSubmitting}>
                 Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleCreateItem}
-                disabled={isSubmitting}
-              >
+              </Button>
+              <Button onClick={handleCreateItem} disabled={isSubmitting}>
                 {isSubmitting ? 'Saving...' : 'Save Item'}
-              </button>
+              </Button>
             </>
           }
         >
-          {formError && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
-              {formError}
-            </div>
-          )}
-          <form onSubmit={handleCreateItem}>
-            <div className="form-row">
-              <div className="form-group" style={{ flex: 2 }}>
-                <label className="form-label">Item Name <span className="req">*</span></label>
-                <input
+          {formError && <Alert variant="destructive" className="mb-3.5">{formError}</Alert>}
+          <form onSubmit={handleCreateItem} className="space-y-4">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-[2fr_1fr]">
+              <div>
+                <Label required>Item Name</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={itemForm.name}
                   onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })}
                   placeholder="e.g. Brake Pad Set, Synthetic Engine Oil 4L"
@@ -1249,11 +1299,10 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
                   autoFocus
                 />
               </div>
-              <div className="form-group" style={{ flex: 1 }}>
-                <label className="form-label">SKU / Item Code</label>
-                <input
+              <div>
+                <Label>SKU / Item Code</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={itemForm.sku}
                   onChange={(e) => setItemForm({ ...itemForm, sku: e.target.value })}
                   placeholder="e.g. INV-1042"
@@ -1261,21 +1310,25 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
               </div>
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Category</label>
-                <select
-                  className="form-select"
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <Label>Category</Label>
+                <Select
                   value={itemForm.category}
-                  onChange={(e) => setItemForm({ ...itemForm, category: e.target.value })}
+                  onValueChange={(val) => setItemForm({ ...itemForm, category: val })}
                 >
-                  {itemForm.category && !CATEGORIES.includes(itemForm.category) && (
-                    <option value={itemForm.category}>{itemForm.category}</option>
-                  )}
-                  {CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}
-                </select>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {itemForm.category && !CATEGORIES.includes(itemForm.category) && (
+                      <SelectItem value={itemForm.category}>{itemForm.category}</SelectItem>
+                    )}
+                    {CATEGORIES.map((cat) => (
+                      <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               {renderSupplierField(
@@ -1286,71 +1339,85 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
               )}
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Current Selling Price (Rs.) <span className="req">*</span></label>
-                <input
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label required>Selling Price (What Customer Pays) (Rs.)</Label>
+                <Input
                   type="number"
                   step="any"
-                  className="form-input"
                   value={itemForm.currentSellingPrice}
                   onChange={(e) => setItemForm({ ...itemForm, currentSellingPrice: e.target.value })}
                   placeholder="e.g. 5500"
                   required
                 />
               </div>
-              <div className="form-group">
-                <label className="form-label">Reorder Level (Low Stock Alert)</label>
-                <input
+              <div>
+                <Label>Low-Stock Alert At (Qty)</Label>
+                <Input
                   type="number"
-                  className="form-input"
                   value={itemForm.minimumStockLevel}
                   onChange={(e) => setItemForm({ ...itemForm, minimumStockLevel: e.target.value })}
                   placeholder="e.g. 5"
                 />
+                <div className="mt-1 text-[11px] text-muted-foreground">
+                  Warn me when stock drops to this number or below (use 0 for no alert).
+                </div>
               </div>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Notes (Optional)</label>
-              <input
+            <div>
+              <Label>Notes (Optional)</Label>
+              <Input
                 type="text"
-                className="form-input"
                 value={itemForm.notes}
                 onChange={(e) => setItemForm({ ...itemForm, notes: e.target.value })}
                 placeholder="Compatible models, shelf location, etc."
               />
             </div>
 
-            {/* Optional Initial Stock Batch */}
-            <div style={{ marginTop: '14px', padding: '14px', background: 'var(--bg-main)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
-              <div style={{ fontWeight: 700, fontSize: '13px', marginBottom: '8px' }}>
-                Initial Stock Batch (Optional)
-              </div>
-              <div className="form-row">
-                <div className="form-group">
-                  <label className="form-label">Initial Quantity in Stock</label>
-                  <input
-                    type="number"
-                    step="any"
-                    className="form-input"
-                    value={itemForm.initialQty}
-                    onChange={(e) => setItemForm({ ...itemForm, initialQty: e.target.value })}
-                    placeholder="e.g. 10"
-                  />
+            <div className="rounded-[10px] border border-border bg-background p-3.5">
+              <label className="flex cursor-pointer items-center gap-2 text-[13px] font-bold text-foreground">
+                <Checkbox
+                  checked={hasOpeningStock}
+                  onCheckedChange={(checked) => setHasOpeningStock(Boolean(checked))}
+                />
+                <span>I already have stock on hand</span>
+              </label>
+
+              {!hasOpeningStock ? (
+                <div className="mt-1.5 pl-6 text-[12px] text-muted-foreground">
+                  Item will be saved with 0 stock. You can add stock later via Receive Stock (GRN).
                 </div>
-                <div className="form-group">
-                  <label className="form-label">Unit Cost Price (Rs.)</label>
-                  <input
-                    type="number"
-                    step="any"
-                    className="form-input"
-                    value={itemForm.initialUnitCost}
-                    onChange={(e) => setItemForm({ ...itemForm, initialUnitCost: e.target.value })}
-                    placeholder="e.g. 4200"
-                  />
+              ) : (
+                <div className="mt-3">
+                  <div className="grid grid-cols-2 gap-3.5">
+                    <div>
+                      <Label required>Quantity On Hand Right Now</Label>
+                      <Input
+                        type="number"
+                        step="any"
+                        value={itemForm.initialQty}
+                        onChange={(e) => setItemForm({ ...itemForm, initialQty: e.target.value })}
+                        placeholder="e.g. 10"
+                      />
+                    </div>
+                    <div>
+                      <Label required>Buying Cost per Unit (Rs.)</Label>
+                      <Input
+                        type="number"
+                        step="any"
+                        value={itemForm.initialUnitCost}
+                        onChange={(e) => setItemForm({ ...itemForm, initialUnitCost: e.target.value })}
+                        placeholder="e.g. 3000"
+                      />
+                    </div>
+                  </div>
+                  <div className="mt-1.5 text-[11px] text-muted-foreground">
+                    Used to calculate your profit margin when this part is used on a job.
+                  </div>
+                  {renderMarginPreview(itemForm.currentSellingPrice, itemForm.initialUnitCost)}
                 </div>
-              </div>
+              )}
             </div>
           </form>
         </Modal>
@@ -1364,83 +1431,224 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
           onClose={() => setIsReceiveBatchOpen(false)}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setIsReceiveBatchOpen(false)}
-                disabled={isSubmitting}
-              >
+              <Button variant="secondary" onClick={() => setIsReceiveBatchOpen(false)} disabled={isSubmitting}>
                 Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleReceiveBatch}
-                disabled={isSubmitting}
-              >
+              </Button>
+              <Button onClick={handleReceiveBatch} disabled={isSubmitting}>
                 {isSubmitting ? 'Receiving...' : 'Add Stock Batch'}
-              </button>
+              </Button>
             </>
           }
         >
-          {formError && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
-              {formError}
-            </div>
-          )}
-          <form onSubmit={handleReceiveBatch}>
-            <div className="form-group">
-              <label className="form-label">Item / Part <span className="req">*</span></label>
-              <select
-                className="form-select"
-                value={batchForm.inventoryItemId}
-                onChange={(e) => setBatchForm({ ...batchForm, inventoryItemId: e.target.value })}
-                required
-              >
-                <option value="">Select item...</option>
-                {/* Prefer unfiltered `allItems` so GRN receiving works even when catalog search/category filters hide items. */}
-                {(allItems.length > 0 ? allItems : items).map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.name} ({i.sku}) • Current Stock: {i.totalStock}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {formError && <Alert variant="destructive" className="mb-3.5">{formError}</Alert>}
+          <form onSubmit={handleReceiveBatch} className="space-y-4">
+            {(() => {
+              const itemPool = allItems.length > 0 ? allItems : items
+              const selectedBatchItem = itemPool.find((i) => String(i.id) === String(batchForm.inventoryItemId))
+              const currentQty = Number(selectedBatchItem?.totalStock || 0)
+              const addQty = Number(String(batchForm.receivedQty ?? '').trim())
+              const hasValidAddQty = String(batchForm.receivedQty ?? '').trim() !== '' && Number.isFinite(addQty) && addQty > 0
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Received Quantity <span className="req">*</span></label>
-                <input
-                  type="number"
-                  step="any"
-                  className="form-input"
-                  value={batchForm.receivedQty}
-                  onChange={(e) => setBatchForm({ ...batchForm, receivedQty: e.target.value })}
-                  placeholder="e.g. 20"
-                  required
-                  autoFocus
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Unit Cost Price (Rs.) <span className="req">*</span></label>
-                <input
-                  type="number"
-                  step="any"
-                  className="form-input"
-                  value={batchForm.unitCost}
-                  onChange={(e) => setBatchForm({ ...batchForm, unitCost: e.target.value })}
-                  placeholder="e.g. 3800"
-                  required
-                />
-              </div>
-            </div>
+              return (
+                <>
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <Label required className="mb-0">Item / Part</Label>
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        onClick={() => {
+                          setFormError('')
+                          setQuickItemForm({
+                            name: '',
+                            sku: '',
+                            category: CATEGORIES[0],
+                            currentSellingPrice: '',
+                            minimumStockLevel: '5'
+                          })
+                          setIsQuickAddItemOpen((prev) => !prev)
+                        }}
+                      >
+                        <Plus size={11} />
+                        <span>{isQuickAddItemOpen ? 'Close' : 'New Item'}</span>
+                      </Button>
+                    </div>
+                    <Select
+                      value={batchForm.inventoryItemId ? String(batchForm.inventoryItemId) : undefined}
+                      onValueChange={(val) => {
+                        const nextItem = itemPool.find((i) => String(i.id) === val)
+                        setIsReplenishSuggested(false)
+                        setBatchForm((prev) => ({
+                          ...prev,
+                          inventoryItemId: val,
+                          sellingPrice:
+                            nextItem && nextItem.currentSellingPrice !== undefined && nextItem.currentSellingPrice !== null
+                              ? String(nextItem.currentSellingPrice)
+                              : ''
+                        }))
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select item..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {itemPool.map((i) => (
+                          <SelectItem key={i.id} value={String(i.id)}>
+                            {i.name} ({i.sku}) • Current Stock: {i.totalStock}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Received Date <span className="req">*</span></label>
-                <input
+                    {isQuickAddItemOpen && (
+                      <div className="mt-2 rounded-[8px] border border-border bg-background p-3">
+                        <div className="mb-2 text-[12px] font-bold text-foreground">Quick Add New Item</div>
+                        <div className="space-y-2.5">
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[2fr_1fr]">
+                            <Input
+                              type="text"
+                              className="h-8 text-[12px]"
+                              value={quickItemForm.name}
+                              onChange={(e) => setQuickItemForm({ ...quickItemForm, name: e.target.value })}
+                              placeholder="Item Name *"
+                            />
+                            <Input
+                              type="text"
+                              className="h-8 text-[12px]"
+                              value={quickItemForm.sku}
+                              onChange={(e) => setQuickItemForm({ ...quickItemForm, sku: e.target.value })}
+                              placeholder="SKU / Code (optional)"
+                            />
+                          </div>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                            <Select
+                              value={quickItemForm.category}
+                              onValueChange={(val) => setQuickItemForm({ ...quickItemForm, category: val })}
+                            >
+                              <SelectTrigger size="sm" className="h-8 text-[12px]">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {CATEGORIES.map((cat) => (
+                                  <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <Input
+                              type="number"
+                              step="any"
+                              className="h-8 text-[12px]"
+                              value={quickItemForm.currentSellingPrice}
+                              onChange={(e) => setQuickItemForm({ ...quickItemForm, currentSellingPrice: e.target.value })}
+                              placeholder="Selling Price (Rs.) *"
+                            />
+                            <Input
+                              type="number"
+                              className="h-8 text-[12px]"
+                              value={quickItemForm.minimumStockLevel}
+                              onChange={(e) => setQuickItemForm({ ...quickItemForm, minimumStockLevel: e.target.value })}
+                              placeholder="Low-Stock Alert At"
+                            />
+                          </div>
+                          <div className="flex justify-end gap-1.5">
+                            <Button
+                              size="xs"
+                              variant="secondary"
+                              onClick={() => setIsQuickAddItemOpen(false)}
+                              disabled={isCreatingQuickItem}
+                            >
+                              Cancel
+                            </Button>
+                            <Button
+                              size="xs"
+                              onClick={handleQuickCreateItem}
+                              disabled={isCreatingQuickItem}
+                            >
+                              {isCreatingQuickItem ? 'Saving...' : 'Save Item'}
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {selectedBatchItem && (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-border bg-muted/50 px-3 py-2 text-[12px]">
+                        <div>
+                          <span className="text-muted-foreground">Currently in Stock: </span>
+                          <strong className="text-foreground">{currentQty} units</strong>
+                        </div>
+                        {hasValidAddQty && (
+                          <div>
+                            <span className="text-muted-foreground">After Receiving: </span>
+                            <strong className="text-primary">
+                              {currentQty} + {addQty} = {currentQty + addQty} units
+                            </strong>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="grid grid-cols-2 gap-3.5">
+                      <div>
+                        <Label required>Quantity Bought / Received</Label>
+                        <Input
+                          type="number"
+                          step="any"
+                          value={batchForm.receivedQty}
+                          onChange={(e) => {
+                            setIsReplenishSuggested(false)
+                            setBatchForm({ ...batchForm, receivedQty: e.target.value })
+                          }}
+                          placeholder="e.g. 20"
+                          required
+                          autoFocus
+                        />
+                        {isReplenishSuggested && (
+                          <div className="mt-1 text-[11px] text-muted-foreground">
+                            Suggested quantity (edit if needed).
+                          </div>
+                        )}
+                      </div>
+                      <div>
+                        <Label required>Buying Cost per Unit (Rs.)</Label>
+                        <Input
+                          type="number"
+                          step="any"
+                          value={batchForm.unitCost}
+                          onChange={(e) => setBatchForm({ ...batchForm, unitCost: e.target.value })}
+                          placeholder="e.g. 3000"
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    <div className="mt-3.5">
+                      <Label>Selling Price (Rs.)</Label>
+                      <Input
+                        type="number"
+                        step="any"
+                        value={batchForm.sellingPrice}
+                        onChange={(e) => setBatchForm({ ...batchForm, sellingPrice: e.target.value })}
+                        placeholder="e.g. 5500"
+                      />
+                      <div className="mt-1 text-[11px] text-muted-foreground">
+                        Updates selling price for future job cards (leave unchanged to keep current price).
+                      </div>
+                    </div>
+
+                    {renderMarginPreview(batchForm.sellingPrice, batchForm.unitCost)}
+                  </div>
+                </>
+              )
+            })()}
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <Label required>Received Date</Label>
+                <Input
                   type="date"
-                  className="form-input"
                   value={batchForm.receivedAt}
                   onChange={(e) => setBatchForm({ ...batchForm, receivedAt: e.target.value })}
                   required
@@ -1454,22 +1662,20 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
               )}
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Batch No. (Optional)</label>
-                <input
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label>Batch No. (Optional)</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={batchForm.batchNo}
                   onChange={(e) => setBatchForm({ ...batchForm, batchNo: e.target.value })}
                   placeholder="Auto-generated if empty"
                 />
               </div>
-              <div className="form-group">
-                <label className="form-label">Supplier Invoice / GRN Document No.</label>
-                <input
+              <div>
+                <Label>Supplier Invoice / GRN Document No.</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={batchForm.supplierDocumentNo}
                   onChange={(e) => setBatchForm({ ...batchForm, supplierDocumentNo: e.target.value })}
                   placeholder="e.g. GRN-2026-89 / INV-4401"
@@ -1477,21 +1683,19 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
               </div>
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Expiry Date (Optional)</label>
-                <input
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label>Expiry Date (Optional)</Label>
+                <Input
                   type="date"
-                  className="form-input"
                   value={batchForm.expiryDate}
                   onChange={(e) => setBatchForm({ ...batchForm, expiryDate: e.target.value })}
                 />
               </div>
-              <div className="form-group">
-                <label className="form-label">Batch Notes (Optional)</label>
-                <input
+              <div>
+                <Label>Batch Notes (Optional)</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={batchForm.notes}
                   onChange={(e) => setBatchForm({ ...batchForm, notes: e.target.value })}
                   placeholder="Optional purchase notes"
@@ -1510,68 +1714,75 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
           onClose={() => setEditingItem(null)}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setEditingItem(null)}
-                disabled={isSubmitting}
-              >
+              <Button variant="secondary" onClick={() => setEditingItem(null)} disabled={isSubmitting}>
                 Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleUpdateItem}
-                disabled={isSubmitting}
-              >
+              </Button>
+              <Button onClick={handleUpdateItem} disabled={isSubmitting}>
                 {isSubmitting ? 'Updating...' : 'Update Item Master'}
-              </button>
+              </Button>
             </>
           }
         >
-          {formError && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
-              {formError}
+          {formError && <Alert variant="destructive" className="mb-3.5">{formError}</Alert>}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-border bg-muted/50 px-3.5 py-2.5 text-[12px]">
+            <div>
+              <span className="text-muted-foreground">Currently in Stock: </span>
+              <strong className="text-foreground">{editingItem.totalStock} units</strong>
+              <span className="ml-2 italic text-muted-foreground">(Read-only; cannot be edited here)</span>
             </div>
-          )}
-          <form onSubmit={handleUpdateItem}>
-            <div className="form-row">
-              <div className="form-group" style={{ flex: 2 }}>
-                <label className="form-label">Item Name <span className="req">*</span></label>
-                <input
+            <Button
+              size="xs"
+              variant="secondary"
+              onClick={() => {
+                const target = editingItem
+                setEditingItem(null)
+                openReceiveBatchFor(target)
+              }}
+            >
+              <Plus size={12} />
+              <span>Receive Stock</span>
+            </Button>
+          </div>
+          <form onSubmit={handleUpdateItem} className="space-y-4">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-[2fr_1fr]">
+              <div>
+                <Label required>Item Name</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={itemForm.name}
                   onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })}
                   required
                 />
               </div>
-              <div className="form-group" style={{ flex: 1 }}>
-                <label className="form-label">SKU / Code</label>
-                <input
+              <div>
+                <Label>SKU / Code</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={itemForm.sku}
                   onChange={(e) => setItemForm({ ...itemForm, sku: e.target.value })}
                 />
               </div>
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Category</label>
-                <select
-                  className="form-select"
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <Label>Category</Label>
+                <Select
                   value={itemForm.category}
-                  onChange={(e) => setItemForm({ ...itemForm, category: e.target.value })}
+                  onValueChange={(val) => setItemForm({ ...itemForm, category: val })}
                 >
-                  {itemForm.category && !CATEGORIES.includes(itemForm.category) && (
-                    <option value={itemForm.category}>{itemForm.category}</option>
-                  )}
-                  {CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}
-                </select>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {itemForm.category && !CATEGORIES.includes(itemForm.category) && (
+                      <SelectItem value={itemForm.category}>{itemForm.category}</SelectItem>
+                    )}
+                    {CATEGORIES.map((cat) => (
+                      <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               {renderSupplierField(
@@ -1582,35 +1793,34 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
               )}
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Selling Price (Rs.) <span className="req">*</span></label>
-                <input
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label required>Selling Price (What Customer Pays) (Rs.)</Label>
+                <Input
                   type="number"
                   step="any"
-                  className="form-input"
                   value={itemForm.currentSellingPrice}
                   onChange={(e) => setItemForm({ ...itemForm, currentSellingPrice: e.target.value })}
                   required
                 />
               </div>
-
-              <div className="form-group">
-                <label className="form-label">Reorder Level (Low Stock Alert)</label>
-                <input
+              <div>
+                <Label>Low-Stock Alert At (Qty)</Label>
+                <Input
                   type="number"
-                  className="form-input"
                   value={itemForm.minimumStockLevel}
                   onChange={(e) => setItemForm({ ...itemForm, minimumStockLevel: e.target.value })}
                 />
+                <div className="mt-1 text-[11px] text-muted-foreground">
+                  Warn me when stock drops to this number or below (use 0 for no alert).
+                </div>
               </div>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Notes (Optional)</label>
-              <input
+            <div>
+              <Label>Notes (Optional)</Label>
+              <Input
                 type="text"
-                className="form-input"
                 value={itemForm.notes}
                 onChange={(e) => setItemForm({ ...itemForm, notes: e.target.value })}
                 placeholder="Compatible models, shelf location, etc."
@@ -1620,7 +1830,7 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
         </Modal>
       )}
 
-      {/* Add / Edit Supplier Modal (SCRUM-24 & SCRUM-29) */}
+      {/* Add / Edit Supplier Modal */}
       {isAddSupplierOpen && (
         <Modal
           isOpen={true}
@@ -1631,9 +1841,8 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
           }}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn-secondary"
+              <Button
+                variant="secondary"
                 onClick={() => {
                   setIsAddSupplierOpen(false)
                   setEditingSupplier(null)
@@ -1641,32 +1850,20 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
                 disabled={isSupplierSubmitting}
               >
                 Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleSaveSupplier}
-                disabled={isSupplierSubmitting}
-              >
+              </Button>
+              <Button onClick={handleSaveSupplier} disabled={isSupplierSubmitting}>
                 {isSupplierSubmitting ? 'Saving...' : editingSupplier ? 'Update Supplier' : 'Save Supplier'}
-              </button>
+              </Button>
             </>
           }
         >
-          {supplierFormError && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
-              {supplierFormError}
-            </div>
-          )}
+          {supplierFormError && <Alert variant="destructive" className="mb-3.5">{supplierFormError}</Alert>}
 
-          <form onSubmit={handleSaveSupplier}>
-            <div className="form-group">
-              <label className="form-label">
-                Supplier / Vendor Name <span className="req">*</span>
-              </label>
-              <input
+          <form onSubmit={handleSaveSupplier} className="space-y-4">
+            <div>
+              <Label required>Supplier / Vendor Name</Label>
+              <Input
                 type="text"
-                className="form-input"
                 value={supplierForm.name}
                 onChange={(e) => setSupplierForm({ ...supplierForm, name: e.target.value })}
                 placeholder="e.g. Dimo Lanka Auto Parts, United Motors"
@@ -1675,23 +1872,20 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
               />
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Contact Phone (Sri Lanka 10-digit)</label>
-                <input
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label>Contact Phone (Sri Lanka 10-digit)</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={supplierForm.phone}
                   onChange={(e) => setSupplierForm({ ...supplierForm, phone: e.target.value })}
                   placeholder="e.g. 011 234 5678 or 077 123 4567"
                 />
               </div>
-
-              <div className="form-group">
-                <label className="form-label">Address / Location</label>
-                <input
+              <div>
+                <Label>Address / Location</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={supplierForm.address}
                   onChange={(e) => setSupplierForm({ ...supplierForm, address: e.target.value })}
                   placeholder="e.g. Panchikawatta, Colombo 10"
@@ -1699,11 +1893,10 @@ export const Inventory = ({ prefillReceiveItem = null, onClearPrefill = null }) 
               </div>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Notes (Optional)</label>
-              <textarea
-                className="form-input"
-                rows="2"
+            <div>
+              <Label>Notes (Optional)</Label>
+              <Textarea
+                rows={2}
                 value={supplierForm.notes}
                 onChange={(e) => setSupplierForm({ ...supplierForm, notes: e.target.value })}
                 placeholder="e.g. Supplies genuine Toyota & Nissan filters with 30-day credit term"

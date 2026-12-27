@@ -25,7 +25,9 @@ contextBridge.exposeInMainWorld('omega', {
         typeof id === 'object' && id !== null
           ? id
           : { id, newPassword, currentPassword }
-      )
+      ),
+    resetPasswordWithRecoveryKey: (payload) =>
+      ipcRenderer.invoke('auth:resetPasswordWithRecoveryKey', payload)
   },
   customers: {
     list: (filters) => ipcRenderer.invoke('customers:list', filters),

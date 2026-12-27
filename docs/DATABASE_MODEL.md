@@ -3,17 +3,17 @@
 The canonical executable schema is `src/database/schema.sql`.
 
 ## Core relationships
-- customer 1 → many vehicles
-- customer/vehicle 1 → many appointments
-- appointment 0/1 → job card
-- job card → mechanic assignments
-- job card → tasks
-- job card → part-usage rows
-- inventory item → many batches
-- inventory batch → many part-usage rows
-- job card → invoice
-- invoice → many invoice items
-- invoice → many payments
+- customer 1 to many vehicles
+- customer/vehicle 1 to many appointments
+- appointment 0/1 to job card
+- job card to mechanic assignments
+- job card to tasks
+- job card to part-usage rows
+- inventory item to many batches
+- inventory batch to many part-usage rows
+- job card to invoice
+- invoice to many invoice items
+- invoice to many payments
 
 ## Inventory cost rule
 `inventory_items.current_selling_price` is the current/default selling price.

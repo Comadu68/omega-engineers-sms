@@ -1,5 +1,10 @@
 import React, { useState } from 'react'
 import { Lock, ArrowRight, LogOut } from 'lucide-react'
+import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Alert } from '@/components/ui/alert'
 
 export const LockScreenModal = ({ user, onUnlocked, onLogout }) => {
   const [password, setPassword] = useState('')
@@ -28,123 +33,66 @@ export const LockScreenModal = ({ user, onUnlocked, onLogout }) => {
   }
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 9999,
-        background: 'rgba(15, 23, 42, 0.88)',
-        backdropFilter: 'blur(8px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '24px'
-      }}
-    >
-      <div
-        style={{
-          width: '100%',
-          maxWidth: '400px',
-          background: '#FFFFFF',
-          borderRadius: '16px',
-          boxShadow: '0 24px 56px rgba(0, 0, 0, 0.4)',
-          padding: '32px 28px'
-        }}
-      >
-        <div style={{ textAlign: 'center', marginBottom: '20px' }}>
-          <div
-            style={{
-              width: '54px',
-              height: '54px',
-              borderRadius: '14px',
-              background: 'var(--primary)',
-              color: '#FFFFFF',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: '12px'
-            }}
-          >
-            <Lock size={26} color="#FFFFFF" />
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#0F172A]/88 p-6 backdrop-blur-md">
+      <Card className="w-full max-w-[400px] rounded-[16px] border-0 shadow-[0_24px_56px_rgba(0,0,0,0.4)]">
+        <CardContent className="px-7 py-8">
+          <div className="mb-5 text-center">
+            <div className="mb-3 inline-flex h-[54px] w-[54px] items-center justify-center rounded-[14px] bg-primary text-white">
+              <Lock size={26} />
+            </div>
+            <h2 className="m-0 mb-1 text-[20px] font-bold text-foreground">Screen Locked</h2>
+            <p className="m-0 text-[12px] text-muted-foreground">
+              Enter your password to unlock and continue.
+            </p>
           </div>
-          <h2 style={{ margin: '0 0 4px 0', fontSize: '20px', color: 'var(--text-main)' }}>
-            Screen Locked
-          </h2>
-          <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-muted)' }}>
-            Enter your password to unlock and continue.
-          </p>
-        </div>
 
-        <div
-          style={{
-            background: 'var(--bg-main)',
-            border: '1px solid var(--border-color)',
-            borderRadius: '10px',
-            padding: '10px 14px',
-            marginBottom: '16px',
-            textAlign: 'center'
-          }}
-        >
-          <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--text-main)' }}>
-            {user.displayName}
+          <div className="mb-4 rounded-[10px] border border-border bg-background px-3.5 py-2.5 text-center">
+            <div className="text-[14px] font-bold text-foreground">{user.displayName}</div>
+            <div className="mt-0.5 text-[11px] capitalize text-muted-foreground">
+              {user.username} • {user.role ? user.role.replace(/_/g, ' ') : ''}
+            </div>
           </div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'capitalize', marginTop: '2px' }}>
-            {user.username} • {user.role ? user.role.replace(/_/g, ' ') : ''}
-          </div>
-        </div>
 
-        {error && (
-          <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', borderRadius: '8px', padding: '10px 12px', fontSize: '12px', marginBottom: '14px' }}>
-            {error}
-          </div>
-        )}
+          {error && (
+            <Alert variant="destructive" className="mb-3.5">
+              {error}
+            </Alert>
+          )}
 
-        <form onSubmit={handleUnlock}>
-          <div className="form-group">
-            <label className="form-label">Password</label>
-            <input
-              type="password"
-              className="form-input"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter password to unlock"
+          <form onSubmit={handleUnlock} className="space-y-4">
+            <div>
+              <Label>Password</Label>
+              <Input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter password to unlock"
+                disabled={submitting}
+                autoFocus
+              />
+            </div>
+
+            <Button type="submit" className="h-10 w-full" disabled={submitting}>
+              <span>{submitting ? 'Unlocking...' : 'Unlock Session'}</span>
+              {!submitting && <ArrowRight size={15} />}
+            </Button>
+          </form>
+
+          <div className="mt-3.5 text-center">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onLogout}
               disabled={submitting}
-              autoFocus
-            />
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <LogOut size={13} />
+              <span>Sign Out / Switch User</span>
+            </Button>
           </div>
-
-          <button
-            type="submit"
-            className="btn btn-primary"
-            style={{ width: '100%', height: '40px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-            disabled={submitting}
-          >
-            <span>{submitting ? 'Unlocking...' : 'Unlock Session'}</span>
-            {!submitting && <ArrowRight size={15} />}
-          </button>
-        </form>
-
-        <div style={{ marginTop: '14px', textAlign: 'center' }}>
-          <button
-            type="button"
-            onClick={onLogout}
-            disabled={submitting}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--text-muted)',
-              fontSize: '12px',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px'
-            }}
-          >
-            <LogOut size={13} />
-            <span>Sign Out / Switch User</span>
-          </button>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }

@@ -283,6 +283,11 @@ const register = (customIpcMain = null) => {
       currentPassword
     })
   })
+
+  ipcMain.handle('auth:resetPasswordWithRecoveryKey', async (event, payload) => {
+    clearSessionForEvent(event)
+    return authService.resetPasswordWithRecoveryKey(payload)
+  })
 }
 
 module.exports = {

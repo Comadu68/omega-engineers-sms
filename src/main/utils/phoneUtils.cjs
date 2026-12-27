@@ -1,26 +1,8 @@
 /**
- * Sri Lankan Customer Data Validation & Phone Normalization Utilities
- * Issue: SCRUM-16 / US-JC-01: Customer intake and quick search
- *
- * Assumptions & Engineering Policy (Sprint 0):
- * - Sri Lankan telephone numbering plan (E.164 / TRCSL):
- *   - Local mobile and fixed-line numbers consist of a 2-3 digit operator/area code
- *     followed by customer number, totaling 9 digits after national trunk prefix '0' (10 digits total).
- *   - Valid mobile codes: 070, 071, 072, 074, 075, 076, 077, 078.
- *   - Valid fixed-line codes: 011, 021-027, 031-038, 041, 045, 047, 051-057, 063-067, 081, 091.
- *   - In general: Starts with '0' followed by non-zero digit [1-9] and 8 digits (10 digits total).
- *   - International representation prefix: '+94', '0094', or '94' followed by the 9 national digits.
- *   - Common formatting artifacts like spaces, hyphens, periods, and parentheses are permitted during input.
- * - Deduplication Comparison Format:
- *   - All valid representations normalize to the canonical 10-digit format: `0XXXXXXXXX`.
- *   - Legacy records saved with international prefix or spaces are normalized dynamically for duplicate lookup.
- * - Customer Name Policy:
- *   - Supports English names (Latin alphabet) and Sinhala names (Unicode range \u0D80-\u0DFF).
- *   - Must contain at least one letter and cannot consist solely of numbers, spaces, or symbols.
- *   - Names containing digits or inappropriate punctuation are rejected.
- *
- * Note: These rules represent engineering assumptions for Sprint 0 deduplication and intake validation,
- * pending formal client review/sign-off.
+ * Sri Lankan customer validation and phone normalization utilities.
+ * Normalizes local, spaced, and international (+94, 0094, 94) numbers to
+ * the canonical 10-digit format `0XXXXXXXXX`, and validates English (Latin)
+ * and Sinhala (Unicode \u0D80-\u0DFF) customer names.
  */
 
 /**

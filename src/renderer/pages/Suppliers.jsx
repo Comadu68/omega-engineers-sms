@@ -1,7 +1,25 @@
 import React, { useEffect, useState } from 'react'
-import { Search, Eye, Plus, Building2, MapPin, Receipt, Pencil } from 'lucide-react'
+import { Eye, Plus, Building2, MapPin, Receipt, Pencil } from 'lucide-react'
+import { toast } from 'sonner'
 import { Modal } from '../components/Modal'
 import { Badge } from '../components/Badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardHeader, CardTitle, KpiCard } from '@/components/ui/card'
+import { Input, SearchInput } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Alert } from '@/components/ui/alert'
+import { FilterChip } from '@/components/ui/filter-chip'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@/components/ui/table'
+import { cn } from '@/lib/utils'
 
 const SL_PHONE_REGEX = /^0[1-9]\d{8}$/
 
@@ -12,7 +30,6 @@ export const Suppliers = () => {
   const [search, setSearch] = useState('')
   const [showInactive, setShowInactive] = useState(false)
 
-  // Add / Edit Supplier Modal
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingSupplier, setEditingSupplier] = useState(null)
   const [supplierForm, setSupplierForm] = useState({
@@ -24,7 +41,6 @@ export const Suppliers = () => {
   const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // View Supplier GRN History Modal
   const [selectedSupplierHistory, setSelectedSupplierHistory] = useState(null)
 
   const loadSuppliersData = async () => {
@@ -96,8 +112,10 @@ export const Suppliers = () => {
 
       if (editingSupplier) {
         await window.omega.inventory.updateSupplier(editingSupplier.id, payload)
+        toast.success('Supplier updated.')
       } else {
         await window.omega.inventory.createSupplier(payload)
+        toast.success('Supplier registered.')
       }
 
       setIsModalOpen(false)
@@ -114,9 +132,10 @@ export const Suppliers = () => {
     try {
       const nextActive = supplier.is_active ? 0 : 1
       await window.omega.inventory.deactivateSupplier(supplier.id, nextActive)
+      toast.success(nextActive ? 'Supplier reactivated.' : 'Supplier deactivated.')
       await loadSuppliersData()
     } catch (err) {
-      alert(err.message || 'Failed to update supplier status.')
+      toast.error(err.message || 'Failed to update supplier status.')
     }
   }
 
@@ -142,179 +161,156 @@ export const Suppliers = () => {
     : []
 
   return (
-    <div className="content-scrollable">
+    <div className="flex-1 overflow-y-auto px-8 pt-6 pb-10">
       {/* KPI Summary Cards */}
-      <div className="kpi-grid">
-        <div className="kpi-card" style={{ '--accent-color': 'var(--primary)' }}>
-          <div className="kpi-label">Active Suppliers</div>
-          <div className="kpi-value">{activeCount}</div>
-          <div className="kpi-subtext">
-            {inactiveCount > 0 ? `${inactiveCount} inactive vendor(s)` : 'All registered vendors active'}
-          </div>
-        </div>
-
-        <div className="kpi-card" style={{ '--accent-color': 'var(--info)' }}>
-          <div className="kpi-label">Total Registered Vendors</div>
-          <div className="kpi-value">{suppliers.length}</div>
-          <div className="kpi-subtext">Spare parts &amp; lubricant suppliers</div>
-        </div>
-
-        <div className="kpi-card" style={{ '--accent-color': 'var(--warning)' }}>
-          <div className="kpi-label">GRN Batches Received</div>
-          <div className="kpi-value">{totalBatchesCount}</div>
-          <div className="kpi-subtext">Total supplier purchase deliveries</div>
-        </div>
-
-        <div className="kpi-card" style={{ '--accent-color': 'var(--success)' }}>
-          <div className="kpi-label">Total Purchases Volume</div>
-          <div className="kpi-value" style={{ fontSize: '20px' }}>
-            Rs. {Math.round(totalPurchaseValue).toLocaleString()}
-          </div>
-          <div className="kpi-subtext">Cumulative supplier GRN value</div>
-        </div>
+      <div className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-4">
+        <KpiCard
+          label="Active Suppliers"
+          value={activeCount}
+          subtext={inactiveCount > 0 ? `${inactiveCount} inactive vendor(s)` : 'All registered vendors active'}
+          accent="primary"
+        />
+        <KpiCard
+          label="Total Registered Vendors"
+          value={suppliers.length}
+          subtext="Spare parts & lubricant suppliers"
+          accent="info"
+        />
+        <KpiCard
+          label="GRN Batches Received"
+          value={totalBatchesCount}
+          subtext="Total supplier purchase deliveries"
+          accent="warning"
+        />
+        <KpiCard
+          label="Total Purchases Volume"
+          value={`Rs. ${Math.round(totalPurchaseValue).toLocaleString()}`}
+          valueClassName="text-[20px]"
+          subtext="Cumulative supplier GRN value"
+          accent="success"
+        />
       </div>
 
       {/* Toolbar */}
-      <div className="toolbar" style={{ marginBottom: '16px', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flex: 1, flexWrap: 'wrap' }}>
-          <div className="search-input-wrap" style={{ maxWidth: '360px' }}>
-            <span className="search-icon"><Search size={14} /></span>
-            <input
-              type="text"
-              className="search-input"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search supplier by name, phone, address, or items..."
-            />
-          </div>
-
-          <button
-            type="button"
-            className={`chip ${showInactive ? 'active' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-            onClick={() => setShowInactive(!showInactive)}
-          >
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-1 flex-wrap items-center gap-2.5">
+          <SearchInput
+            containerClassName="max-w-[360px]"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search supplier by name, phone, address, or items..."
+          />
+          <FilterChip active={showInactive} onClick={() => setShowInactive(!showInactive)}>
             <Eye size={14} />
             <span>Show Inactive Suppliers ({inactiveCount})</span>
-          </button>
+          </FilterChip>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-primary"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-          onClick={openCreateModal}
-        >
+        <Button onClick={openCreateModal}>
           <Plus size={15} />
           <span>Register New Supplier</span>
-        </button>
+        </Button>
       </div>
 
       {/* Suppliers Directory Table */}
-      <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
-        <div className="card-header" style={{ padding: '16px 20px', margin: 0 }}>
+      <Card className="overflow-hidden">
+        <CardHeader>
           <div>
-            <h3 className="card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <CardTitle className="inline-flex items-center gap-1.5">
               <Building2 size={16} />
               <span>Registered Spare Parts Suppliers</span>
-            </h3>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+            </CardTitle>
+            <div className="mt-0.5 text-[12px] text-muted-foreground">
               Maintain supplier contact records, credit/supply notes, and review purchase volume
             </div>
           </div>
-        </div>
+        </CardHeader>
 
         {loading ? (
-          <div style={{ padding: '36px', textAlign: 'center', color: 'var(--text-muted)' }}>
-            Loading suppliers...
+          <div className="space-y-3 p-6">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-2/3" />
           </div>
         ) : filteredSuppliers.length === 0 ? (
-          <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
+          <div className="p-10 text-center text-[13px] text-muted-foreground">
             No suppliers match your search. Click &quot;+ Register New Supplier&quot; to add a vendor.
           </div>
         ) : (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Supplier &amp; Address</th>
-                <th>Contact Phone</th>
-                <th>Supply Notes</th>
-                <th>Purchases &amp; GRNs</th>
-                <th>Status</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredSuppliers.map((s) => (
-                <tr key={s.id} style={{ opacity: s.is_active ? 1 : 0.6 }}>
-                  <td>
-                    <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{s.name}</div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      {s.address ? (
-                        <>
-                          <MapPin size={11} />
-                          <span>{s.address}</span>
-                        </>
-                      ) : (
-                        'No address specified'
-                      )}
-                    </div>
-                  </td>
-                  <td style={{ fontWeight: 600, whiteSpace: 'nowrap', fontFamily: 'monospace', fontSize: '12px' }}>
-                    {s.phone || '—'}
-                  </td>
-                  <td style={{ color: 'var(--text-muted)', fontSize: '12px', maxWidth: '240px' }}>
-                    {s.notes || '—'}
-                  </td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
-                      Rs. {Math.round(s.totalPurchasesValue || 0).toLocaleString()}
-                    </div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '1px' }}>
-                      {s.batchesCount || 0} {s.batchesCount === 1 ? 'GRN batch' : 'GRN batches'}
-                    </div>
-                  </td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    <Badge
-                      status={s.is_active ? 'available' : 'off_duty'}
-                      text={s.is_active ? 'Active' : 'Inactive'}
-                    />
-                  </td>
-                  <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-                    <div style={{ display: 'inline-flex', gap: '6px', flexWrap: 'nowrap' }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                        onClick={() => setSelectedSupplierHistory(s)}
-                      >
-                        <Receipt size={13} />
-                        <span>GRNs ({s.batchesCount || 0})</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                        onClick={() => openEditModal(s)}
-                      >
-                        <Pencil size={13} />
-                        <span>Edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${s.is_active ? 'btn-danger' : 'btn-success'}`}
-                        onClick={() => handleToggleActive(s)}
-                      >
-                        {s.is_active ? 'Deactivate' : 'Reactivate'}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Supplier &amp; Address</TableHead>
+                  <TableHead>Contact Phone</TableHead>
+                  <TableHead>Supply Notes</TableHead>
+                  <TableHead>Purchases &amp; GRNs</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredSuppliers.map((s) => (
+                  <TableRow key={s.id} className={!s.is_active ? 'opacity-60' : undefined}>
+                    <TableCell>
+                      <div className="font-bold text-foreground">{s.name}</div>
+                      <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+                        {s.address ? (
+                          <>
+                            <MapPin size={11} />
+                            <span>{s.address}</span>
+                          </>
+                        ) : (
+                          'No address specified'
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap font-mono text-[12px] font-semibold">
+                      {s.phone || '—'}
+                    </TableCell>
+                    <TableCell className="max-w-[240px] text-[12px] text-muted-foreground">
+                      {s.notes || '—'}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <div className="font-bold text-foreground">
+                        Rs. {Math.round(s.totalPurchasesValue || 0).toLocaleString()}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {s.batchesCount || 0} {s.batchesCount === 1 ? 'GRN batch' : 'GRN batches'}
+                      </div>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <Badge
+                        status={s.is_active ? 'available' : 'off_duty'}
+                        text={s.is_active ? 'Active' : 'Inactive'}
+                      />
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right">
+                      <div className="inline-flex flex-nowrap gap-1.5">
+                        <Button size="sm" variant="secondary" onClick={() => setSelectedSupplierHistory(s)}>
+                          <Receipt size={13} />
+                          <span>GRNs ({s.batchesCount || 0})</span>
+                        </Button>
+                        <Button size="sm" variant="secondary" onClick={() => openEditModal(s)}>
+                          <Pencil size={13} />
+                          <span>Edit</span>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant={s.is_active ? 'destructive' : 'success'}
+                          onClick={() => handleToggleActive(s)}
+                        >
+                          {s.is_active ? 'Deactivate' : 'Reactivate'}
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
-      </div>
+      </Card>
 
       {/* Add / Edit Supplier Modal */}
       {isModalOpen && (
@@ -327,9 +323,8 @@ export const Suppliers = () => {
           }}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn-secondary"
+              <Button
+                variant="secondary"
                 onClick={() => {
                   setIsModalOpen(false)
                   setEditingSupplier(null)
@@ -337,32 +332,20 @@ export const Suppliers = () => {
                 disabled={isSubmitting}
               >
                 Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleSaveSupplier}
-                disabled={isSubmitting}
-              >
+              </Button>
+              <Button onClick={handleSaveSupplier} disabled={isSubmitting}>
                 {isSubmitting ? 'Saving...' : editingSupplier ? 'Update Supplier' : 'Save Supplier'}
-              </button>
+              </Button>
             </>
           }
         >
-          {formError && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
-              {formError}
-            </div>
-          )}
+          {formError && <Alert variant="destructive" className="mb-3.5">{formError}</Alert>}
 
-          <form onSubmit={handleSaveSupplier}>
-            <div className="form-group">
-              <label className="form-label">
-                Supplier / Vendor Name <span className="req">*</span>
-              </label>
-              <input
+          <form onSubmit={handleSaveSupplier} className="space-y-4">
+            <div>
+              <Label required>Supplier / Vendor Name</Label>
+              <Input
                 type="text"
-                className="form-input"
                 value={supplierForm.name}
                 onChange={(e) => setSupplierForm({ ...supplierForm, name: e.target.value })}
                 placeholder="e.g. Dimo Lanka Auto Parts, United Motors"
@@ -371,23 +354,20 @@ export const Suppliers = () => {
               />
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Contact Phone (Sri Lanka 10-digit)</label>
-                <input
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label>Contact Phone (Sri Lanka 10-digit)</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={supplierForm.phone}
                   onChange={(e) => setSupplierForm({ ...supplierForm, phone: e.target.value })}
                   placeholder="e.g. 011 234 5678 or 077 123 4567"
                 />
               </div>
-
-              <div className="form-group">
-                <label className="form-label">Address / Location</label>
-                <input
+              <div>
+                <Label>Address / Location</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={supplierForm.address}
                   onChange={(e) => setSupplierForm({ ...supplierForm, address: e.target.value })}
                   placeholder="e.g. Panchikawatta, Colombo 10"
@@ -395,11 +375,10 @@ export const Suppliers = () => {
               </div>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Supply Notes (Optional)</label>
-              <textarea
-                className="form-input"
-                rows="2"
+            <div>
+              <Label>Supply Notes (Optional)</Label>
+              <Textarea
+                rows={2}
                 value={supplierForm.notes}
                 onChange={(e) => setSupplierForm({ ...supplierForm, notes: e.target.value })}
                 placeholder="e.g. Genuine Toyota & Nissan filters, 30-day credit term"
@@ -417,74 +396,77 @@ export const Suppliers = () => {
           size="lg"
           onClose={() => setSelectedSupplierHistory(null)}
           footer={
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setSelectedSupplierHistory(null)}
-            >
+            <Button variant="secondary" onClick={() => setSelectedSupplierHistory(null)}>
               Close
-            </button>
+            </Button>
           }
         >
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginBottom: '16px', padding: '12px 16px', background: 'var(--bg-main)', borderRadius: 'var(--radius-md)' }}>
+          <div className="mb-4 grid grid-cols-3 gap-3 rounded-[10px] bg-background px-4 py-3">
             <div>
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>CONTACT PHONE</div>
-              <div style={{ fontWeight: 700, fontSize: '14px', marginTop: '2px' }}>{selectedSupplierHistory.phone || '—'}</div>
+              <div className="text-[11px] font-semibold text-muted-foreground">CONTACT PHONE</div>
+              <div className="mt-0.5 text-[14px] font-bold">{selectedSupplierHistory.phone || '—'}</div>
             </div>
             <div>
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>TOTAL GRN BATCHES</div>
-              <div style={{ fontWeight: 800, fontSize: '15px', marginTop: '2px' }}>{selectedSupplierHistory.batchesCount || 0}</div>
+              <div className="text-[11px] font-semibold text-muted-foreground">TOTAL GRN BATCHES</div>
+              <div className="mt-0.5 text-[15px] font-extrabold">{selectedSupplierHistory.batchesCount || 0}</div>
             </div>
             <div>
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>TOTAL PURCHASE VALUE</div>
-              <div style={{ fontWeight: 800, fontSize: '15px', color: 'var(--primary)', marginTop: '2px' }}>
+              <div className="text-[11px] font-semibold text-muted-foreground">TOTAL PURCHASE VALUE</div>
+              <div className="mt-0.5 text-[15px] font-extrabold text-primary">
                 Rs. {Math.round(selectedSupplierHistory.totalPurchasesValue || 0).toLocaleString()}
               </div>
             </div>
           </div>
 
           {supplierHistoryBatches.length === 0 ? (
-            <div style={{ padding: '28px', textAlign: 'center', color: 'var(--text-muted)' }}>
+            <div className="p-7 text-center text-[13px] text-muted-foreground">
               No purchase invoices / GRN batches recorded for this supplier yet.
             </div>
           ) : (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>GRN / Invoice No</th>
-                  <th>Batch No</th>
-                  <th>Part (SKU)</th>
-                  <th>Qty Received</th>
-                  <th>Remaining</th>
-                  <th>Unit Cost</th>
-                  <th>Total Cost</th>
-                </tr>
-              </thead>
-              <tbody>
-                {supplierHistoryBatches.map((b) => (
-                  <tr key={b.id}>
-                    <td style={{ whiteSpace: 'nowrap', fontSize: '12px', color: 'var(--text-muted)' }}>{b.receivedAt}</td>
-                    <td style={{ whiteSpace: 'nowrap', fontWeight: 700, color: 'var(--primary)', fontFamily: 'monospace' }}>
-                      {b.supplierDocumentNo || '—'}
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap', fontFamily: 'monospace', fontSize: '12px' }}>{b.batchNo}</td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{b.itemName}</div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontFamily: 'monospace' }}>{b.itemSku}</div>
-                    </td>
-                    <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{b.receivedQty}</td>
-                    <td style={{ fontWeight: 700, whiteSpace: 'nowrap', color: b.remainingQty > 0 ? 'var(--success-text)' : 'var(--text-muted)' }}>
-                      {b.remainingQty}
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>Rs. {Number(b.unitCost || 0).toLocaleString()}</td>
-                    <td style={{ fontWeight: 800, whiteSpace: 'nowrap' }}>
-                      Rs. {Math.round(b.totalCost || 0).toLocaleString()}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="overflow-x-auto rounded-[10px] border border-border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>GRN / Invoice No</TableHead>
+                    <TableHead>Batch No</TableHead>
+                    <TableHead>Part (SKU)</TableHead>
+                    <TableHead>Qty Received</TableHead>
+                    <TableHead>Remaining</TableHead>
+                    <TableHead>Unit Cost</TableHead>
+                    <TableHead>Total Cost</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {supplierHistoryBatches.map((b) => (
+                    <TableRow key={b.id}>
+                      <TableCell className="whitespace-nowrap text-[12px] text-muted-foreground">{b.receivedAt}</TableCell>
+                      <TableCell className="whitespace-nowrap font-mono font-bold text-primary">
+                        {b.supplierDocumentNo || '—'}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap font-mono text-[12px]">{b.batchNo}</TableCell>
+                      <TableCell>
+                        <div className="font-semibold">{b.itemName}</div>
+                        <div className="font-mono text-[11px] text-muted-foreground">{b.itemSku}</div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap font-bold">{b.receivedQty}</TableCell>
+                      <TableCell
+                        className={cn(
+                          'whitespace-nowrap font-bold',
+                          b.remainingQty > 0 ? 'text-success-foreground' : 'text-muted-foreground'
+                        )}
+                      >
+                        {b.remainingQty}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">Rs. {Number(b.unitCost || 0).toLocaleString()}</TableCell>
+                      <TableCell className="whitespace-nowrap font-extrabold">
+                        Rs. {Math.round(b.totalCost || 0).toLocaleString()}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </Modal>
       )}

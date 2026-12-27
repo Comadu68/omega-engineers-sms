@@ -11,6 +11,7 @@ const PUBLIC_OR_SESSION_BOOTSTRAP_HANDLERS = new Set([
   'auth:login',
   'auth:logout',
   'auth:getCurrentUser',
+  'auth:resetPasswordWithRecoveryKey',
   'app:getVersion',
   'app:getUserDataPath',
   'db:health'

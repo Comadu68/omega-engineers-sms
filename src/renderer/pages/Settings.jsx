@@ -5,7 +5,6 @@ import {
   Save,
   Upload,
   FolderOpen,
-  Lock,
   Plus,
   Pencil,
   ShieldCheck,
@@ -18,9 +17,31 @@ import {
   Check,
   Download
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Modal } from '../components/Modal'
 import { Badge } from '../components/Badge'
 import { StepUpAuthModal } from '../components/StepUpAuthModal'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@/components/ui/table'
 
 export const fetchSettingsScreenData = async (omegaApi = window.omega, currentUser = null) => {
   const isAdmin = currentUser?.role === 'admin_owner'
@@ -82,14 +103,12 @@ export const Settings = ({
   const [backupMessage, setBackupMessage] = useState('')
   const [backupError, setBackupError] = useState('')
 
-  // Step-up authentication & restore flow state
   const [stepUpState, setStepUpState] = useState(null)
-  const [restoreTarget, setRestoreTarget] = useState(null) // { filePath, requireRecoveryKey, legacyPlaintextWarning }
-  const [pendingAutoDirInspect, setPendingAutoDirInspect] = useState(null) // { dirPath, inspection, retentionCount }
+  const [restoreTarget, setRestoreTarget] = useState(null)
+  const [pendingAutoDirInspect, setPendingAutoDirInspect] = useState(null)
   const [sameDiskAckModal, setSameDiskAckModal] = useState(false)
   const [revealedKeyModal, setRevealedKeyModal] = useState({ open: false, key: '', copied: false, needsAck: false })
 
-  // User Management Modals
   const [isAddUserOpen, setIsAddUserOpen] = useState(false)
   const [editingUser, setEditingUser] = useState(null)
   const [userForm, setUserForm] = useState({
@@ -176,10 +195,11 @@ export const Settings = ({
     try {
       await window.omega.settings.updateMultiple(settings)
       setSaveSuccess(true)
+      toast.success('Station settings saved.')
       if (onSecurityStateChanged) onSecurityStateChanged()
       setTimeout(() => setSaveSuccess(false), 3000)
     } catch (err) {
-      alert(err.message || 'Failed to save settings.')
+      toast.error(err.message || 'Failed to save settings.')
     }
   }
 
@@ -189,6 +209,7 @@ export const Settings = ({
     try {
       const res = await window.omega.backup.create()
       setBackupMessage(`Encrypted backup created: ${res.fileName}`)
+      toast.success(`Encrypted backup created: ${res.fileName}`)
       await loadSettingsData()
       if (onSecurityStateChanged) onSecurityStateChanged()
     } catch (err) {
@@ -208,6 +229,7 @@ export const Settings = ({
 
       const res = await window.omega.backup.createExternal(chosenDir)
       setBackupMessage(`Weekly USB backup created: ${res.backupPath}`)
+      toast.success('Weekly USB backup created.')
       await loadSettingsData()
       if (onSecurityStateChanged) onSecurityStateChanged()
     } catch (err) {
@@ -255,6 +277,7 @@ export const Settings = ({
           adminPassword
         })
         setBackupMessage(`Auto-backup configured at "${captured.dirPath}" and initial snapshot created.`)
+        toast.success('Auto-backup folder configured and initial snapshot created.')
         setStepUpState(null)
         await loadSettingsData()
         if (onSecurityStateChanged) onSecurityStateChanged()
@@ -280,6 +303,7 @@ export const Settings = ({
           adminPassword
         })
         setBackupMessage('24-hour automatic backup snapshot created.')
+        toast.success('Automatic backup snapshot created.')
         setStepUpState(null)
         await loadSettingsData()
         if (onSecurityStateChanged) onSecurityStateChanged()
@@ -291,7 +315,7 @@ export const Settings = ({
     try {
       await window.omega.backup.openFolder()
     } catch (err) {
-      alert(err.message || 'Failed to open backup folder.')
+      toast.error(err.message || 'Failed to open backup folder.')
     }
   }
 
@@ -325,14 +349,14 @@ export const Settings = ({
       })
       setRestoreTarget(null)
       if (res.success && res.integrityOk) {
-        alert('Database successfully restored and integrity verified! Application data will now refresh.')
+        toast.success('Database restored and integrity verified! Refreshing application data...')
         if (onDatabaseRestored) {
           onDatabaseRestored()
         } else {
           window.location.reload()
         }
       } else {
-        alert('Database restored with warnings. Please inspect data integrity.')
+        toast.warning('Database restored with warnings. Please inspect data integrity.')
       }
     } catch (err) {
       const msg = String(err?.message || '')
@@ -377,6 +401,7 @@ export const Settings = ({
       await window.omega.security.acknowledgeRecoveryKey()
       setRevealedKeyModal({ open: false, key: '', copied: false, needsAck: false })
       setBackupMessage('Recovery Key confirmed as stored safely.')
+      toast.success('Recovery Key confirmed as stored safely.')
       await loadSettingsData()
       if (onSecurityStateChanged) onSecurityStateChanged()
     } catch (err) {
@@ -387,7 +412,7 @@ export const Settings = ({
   const handleDownloadRecoverySheet = () => {
     if (!revealedKeyModal.key) return
     const content = [
-      'OMEGA ENGINEERS SERVICE STATION — DATABASE RECOVERY KEY',
+      'OMEGA ENGINEERS SERVICE STATION - DATABASE RECOVERY KEY',
       '========================================================',
       '',
       `Recovery Key: ${revealedKeyModal.key}`,
@@ -444,6 +469,7 @@ export const Settings = ({
       })
       setIsAddUserOpen(false)
       setUserForm({ username: '', displayName: '', role: 'receptionist_service_advisor', password: '' })
+      toast.success('Staff account created.')
       const allUsers = await window.omega.auth.getUsers()
       setUsers(allUsers)
     } catch (err) {
@@ -468,6 +494,7 @@ export const Settings = ({
         isActive: userForm.isActive
       })
       setEditingUser(null)
+      toast.success('Staff account updated.')
       const allUsers = await window.omega.auth.getUsers()
       setUsers(allUsers)
     } catch (err) {
@@ -509,7 +536,7 @@ export const Settings = ({
       setIsPasswordModalOpen(false)
       setSelectedUserForPassword(null)
       setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
-      alert('Password updated successfully!')
+      toast.success('Password updated successfully!')
     } catch (err) {
       setFormError(err.message || 'Failed to change password.')
     } finally {
@@ -526,13 +553,13 @@ export const Settings = ({
   }
 
   return (
-    <div className="content-scrollable">
-      <div className="toolbar">
+    <div className="flex-1 overflow-y-auto px-8 pt-6 pb-10">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>
+          <h2 className="m-0 text-[18px] font-extrabold text-foreground">
             {isAdmin ? 'System Settings & Maintenance' : 'Account Settings'}
           </h2>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+          <div className="text-[12px] text-muted-foreground">
             {isAdmin
               ? 'Workshop settings, backups, staff accounts, and security log.'
               : 'View your account details and update your login password.'}
@@ -541,431 +568,398 @@ export const Settings = ({
       </div>
 
       {!isAdmin ? (
-        <div style={{ maxWidth: '560px' }}>
-          <div className="card">
-            <div className="card-header">
-              <h3 className="card-title">My Account &amp; Password</h3>
-            </div>
-
-            <div style={{ marginBottom: '16px', padding: '14px', background: 'var(--bg-main)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
-              <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-main)' }}>{currentUser?.displayName || 'User'}</div>
-              <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '2px' }}>Username: <strong>{currentUser?.username}</strong></div>
-              <div style={{ fontSize: '12px', color: 'var(--primary)', fontWeight: 600, marginTop: '6px', textTransform: 'capitalize' }}>
-                Role: {currentUser?.role ? currentUser.role.replace(/_/g, ' ') : ''}
+        <div className="max-w-[560px]">
+          <Card>
+            <CardHeader>
+              <CardTitle>My Account &amp; Password</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="rounded-[10px] border border-border bg-background p-3.5">
+                <div className="text-[15px] font-bold text-foreground">
+                  {currentUser?.displayName || 'User'}
+                </div>
+                <div className="mt-0.5 text-[13px] text-muted-foreground">
+                  Username: <strong className="text-foreground">{currentUser?.username}</strong>
+                </div>
+                <div className="mt-1.5 text-[12px] font-semibold capitalize text-primary">
+                  Role: {currentUser?.role ? currentUser.role.replace(/_/g, ' ') : ''}
+                </div>
               </div>
-            </div>
 
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-              onClick={() => {
-                setFormError('')
-                setSelectedUserForPassword(currentUser)
-                setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
-                setIsPasswordModalOpen(true)
-              }}
-            >
-              <Key size={14} />
-              <span>Change My Password</span>
-            </button>
-          </div>
+              <Button
+                onClick={() => {
+                  setFormError('')
+                  setSelectedUserForPassword(currentUser)
+                  setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
+                  setIsPasswordModalOpen(true)
+                }}
+              >
+                <Key size={14} />
+                <span>Change My Password</span>
+              </Button>
+            </CardContent>
+          </Card>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: '20px' }}>
-          {/* Left Column: Workshop Settings, Encryption & Backup Platform */}
-          <div>
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.25fr_1fr]">
+          {/* Left Column */}
+          <div className="space-y-5">
             {/* General Station Settings */}
-            <div className="card">
-              <div className="card-header">
-                <h3 className="card-title">General Service Station Information</h3>
-              </div>
+            <Card>
+              <CardHeader>
+                <CardTitle>General Service Station Information</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {saveSuccess && (
+                  <Alert variant="success" className="mb-3.5 flex items-center gap-1.5 py-2">
+                    <CheckCircle2 size={14} />
+                    <span>Settings saved successfully.</span>
+                  </Alert>
+                )}
 
-              {saveSuccess && (
-                <div style={{ background: 'var(--success-bg)', color: 'var(--success-text)', padding: '8px 12px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <CheckCircle2 size={14} color="var(--success-text)" />
-                  <span>Settings saved successfully.</span>
-                </div>
-              )}
-
-              <form onSubmit={handleSaveSettings}>
-                <div className="form-group">
-                  <label className="form-label">Service Station Name</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={settings.station_name || ''}
-                    onChange={(e) => setSettings({ ...settings, station_name: e.target.value })}
-                  />
-                </div>
-
-                <div className="form-row">
-                  <div className="form-group">
-                    <label className="form-label">Company / Entity Name</label>
-                    <input
+                <form onSubmit={handleSaveSettings} className="space-y-4">
+                  <div>
+                    <Label>Service Station Name</Label>
+                    <Input
                       type="text"
-                      className="form-input"
-                      value={settings.company_name || ''}
-                      onChange={(e) => setSettings({ ...settings, company_name: e.target.value })}
+                      value={settings.station_name || ''}
+                      onChange={(e) => setSettings({ ...settings, station_name: e.target.value })}
                     />
                   </div>
 
-                  <div className="form-group">
-                    <label className="form-label">Station Contact Phone</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={settings.station_phone || ''}
-                      onChange={(e) => setSettings({ ...settings, station_phone: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Station Address</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={settings.station_address || ''}
-                    onChange={(e) => setSettings({ ...settings, station_address: e.target.value })}
-                  />
-                </div>
-
-                <div className="form-row">
-                  <div className="form-group">
-                    <label className="form-label">Daily Appointment Capacity</label>
-                    <input
-                      type="number"
-                      className="form-input"
-                      value={settings.appointment_daily_capacity || '8'}
-                      onChange={(e) => setSettings({ ...settings, appointment_daily_capacity: e.target.value })}
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label className="form-label">Currency Symbol</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={settings.currency_symbol || 'Rs.'}
-                      onChange={(e) => setSettings({ ...settings, currency_symbol: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="form-row">
-                  <div className="form-group">
-                    <label className="form-label">Idle Terminal Auto-Lock</label>
-                    <select
-                      className="form-select"
-                      value={settings.idle_lock_minutes ?? '15'}
-                      onChange={(e) => setSettings({ ...settings, idle_lock_minutes: e.target.value })}
-                    >
-                      <option value="5">After 5 minutes</option>
-                      <option value="10">After 10 minutes</option>
-                      <option value="15">After 15 minutes (Recommended)</option>
-                      <option value="30">After 30 minutes</option>
-                      <option value="60">After 60 minutes</option>
-                      <option value="0">Disabled</option>
-                    </select>
-                  </div>
-                  <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end', paddingBottom: '8px' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12px', fontWeight: 600 }}>
-                      <input
-                        type="checkbox"
-                        checked={settings.auto_backup_on_exit === 'true' || settings.auto_backup_on_exit === true}
-                        onChange={(e) => setSettings({ ...settings, auto_backup_on_exit: String(e.target.checked) })}
-                        style={{ width: '15px', height: '15px' }}
+                  <div className="grid grid-cols-2 gap-3.5">
+                    <div>
+                      <Label>Company / Entity Name</Label>
+                      <Input
+                        type="text"
+                        value={settings.company_name || ''}
+                        onChange={(e) => setSettings({ ...settings, company_name: e.target.value })}
                       />
-                      <span>Auto-backup on application close</span>
-                    </label>
+                    </div>
+                    <div>
+                      <Label>Station Contact Phone</Label>
+                      <Input
+                        type="text"
+                        value={settings.station_phone || ''}
+                        onChange={(e) => setSettings({ ...settings, station_phone: e.target.value })}
+                      />
+                    </div>
                   </div>
-                </div>
 
-                <button type="submit" className="btn btn-primary">
-                  Save Station Settings
-                </button>
-              </form>
-            </div>
+                  <div>
+                    <Label>Station Address</Label>
+                    <Input
+                      type="text"
+                      value={settings.station_address || ''}
+                      onChange={(e) => setSettings({ ...settings, station_address: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3.5">
+                    <div>
+                      <Label>Daily Appointment Capacity</Label>
+                      <Input
+                        type="number"
+                        value={settings.appointment_daily_capacity || '8'}
+                        onChange={(e) => setSettings({ ...settings, appointment_daily_capacity: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <Label>Currency Symbol</Label>
+                      <Input
+                        type="text"
+                        value={settings.currency_symbol || 'Rs.'}
+                        onChange={(e) => setSettings({ ...settings, currency_symbol: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                    <div>
+                      <Label>Idle Terminal Auto-Lock</Label>
+                      <Select
+                        value={String(settings.idle_lock_minutes ?? '15')}
+                        onValueChange={(val) => setSettings({ ...settings, idle_lock_minutes: val })}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="5">After 5 minutes</SelectItem>
+                          <SelectItem value="10">After 10 minutes</SelectItem>
+                          <SelectItem value="15">After 15 minutes (Recommended)</SelectItem>
+                          <SelectItem value="30">After 30 minutes</SelectItem>
+                          <SelectItem value="60">After 60 minutes</SelectItem>
+                          <SelectItem value="0">Disabled</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="flex items-end pb-2">
+                      <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold">
+                        <Checkbox
+                          checked={settings.auto_backup_on_exit === 'true' || settings.auto_backup_on_exit === true}
+                          onCheckedChange={(checked) => setSettings({ ...settings, auto_backup_on_exit: String(Boolean(checked)) })}
+                        />
+                        <span>Auto-backup on application close</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <Button type="submit">Save Station Settings</Button>
+                </form>
+              </CardContent>
+            </Card>
 
             {/* Database Protection & Recovery Key */}
-            <div className="card" id="settings-security-encryption">
-              <div className="card-header">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <ShieldCheck size={18} color="var(--success-text)" />
-                  <h3 className="card-title">Database Protection &amp; Recovery Key</h3>
+            <Card id="settings-security-encryption">
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <ShieldCheck size={18} className="text-success-foreground" />
+                  <CardTitle>Database Protection &amp; Recovery Key</CardTitle>
                 </div>
                 <Badge status="available" text="Database Protected" />
-              </div>
+              </CardHeader>
+              <CardContent>
+                <p className="m-0 mb-3 text-[12px] leading-[1.5] text-muted-foreground">
+                  Your database and backup files are locked with encryption so they cannot be opened or edited directly on this PC.
+                </p>
 
-              <p style={{ margin: '0 0 12px 0', fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
-                Your database and backup files are locked with encryption so they cannot be opened or edited directly on this PC.
-              </p>
+                {backupStatus?.keyStatus?.initialized && !backupStatus.keyStatus.recoveryKeyAcknowledged ? (
+                  <Alert variant="destructive" className="border-[#FCA5A5] bg-[#FEF2F2] text-[#991B1B]">
+                    <AlertTitle>
+                      <ShieldAlert size={14} className="text-[#DC2626]" />
+                      <span>Save Your Recovery Key</span>
+                    </AlertTitle>
+                    <AlertDescription className="space-y-2">
+                      <div>Keep a copy of your Recovery Key so you can restore backups on another PC.</div>
+                      <Button size="sm" variant="destructive" onClick={handleViewRecoveryKey}>
+                        View &amp; Save Recovery Key
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-success-foreground">
+                      <CheckCircle2 size={14} />
+                      <span>Recovery Key saved</span>
+                    </div>
+                    <Button size="sm" variant="secondary" onClick={handleViewRecoveryKey}>
+                      <Key size={13} />
+                      <span>View / Print Recovery Key</span>
+                    </Button>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
 
-              {backupStatus?.keyStatus?.initialized && !backupStatus.keyStatus.recoveryKeyAcknowledged ? (
-                <div style={{ background: '#FEF2F2', border: '1px solid #FCA5A5', color: '#991B1B', padding: '10px 12px', borderRadius: '8px', fontSize: '12px', marginBottom: '12px' }}>
-                  <div style={{ fontWeight: 700, marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <ShieldAlert size={14} color="#DC2626" />
-                    <span>Save Your Recovery Key</span>
-                  </div>
-                  <div style={{ marginBottom: '8px' }}>
-                    Keep a copy of your Recovery Key so you can restore backups on another PC.
-                  </div>
-                  <button type="button" className="btn btn-danger btn-sm" onClick={handleViewRecoveryKey}>
-                    View &amp; Save Recovery Key
-                  </button>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-                  <div style={{ fontSize: '12px', color: 'var(--success-text)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                    <CheckCircle2 size={14} />
-                    <span>Recovery Key saved</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                    onClick={handleViewRecoveryKey}
-                  >
-                    <Key size={13} />
-                    <span>View / Print Recovery Key</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* 24-Hour Auto-Backup & Weekly External USB Backup & Restore */}
-            <div className="card" id="settings-auto-backup">
-              <div className="card-header">
+            {/* Backups & Restore */}
+            <Card id="settings-auto-backup">
+              <CardHeader>
                 <div>
-                  <h3 className="card-title">Backups &amp; Restore</h3>
-                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                  <CardTitle>Backups &amp; Restore</CardTitle>
+                  <div className="text-[12px] text-muted-foreground">
                     Daily auto backups, weekly USB backups, and restore
                   </div>
                 </div>
-              </div>
+              </CardHeader>
+              <CardContent className="space-y-3.5">
+                {backupMessage && (
+                  <Alert variant="success" className="flex items-center gap-1.5 py-2">
+                    <CheckCircle2 size={14} />
+                    <span>{backupMessage}</span>
+                  </Alert>
+                )}
 
-              {backupMessage && (
-                <div style={{ background: 'var(--success-bg)', color: 'var(--success-text)', padding: '8px 12px', borderRadius: '6px', fontSize: '12px', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <CheckCircle2 size={14} color="var(--success-text)" />
-                  <span>{backupMessage}</span>
-                </div>
-              )}
+                {backupError && (
+                  <Alert variant="destructive" className="py-2">
+                    {backupError}
+                  </Alert>
+                )}
 
-              {backupError && (
-                <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '8px 12px', borderRadius: '6px', fontSize: '12px', marginBottom: '12px' }}>
-                  {backupError}
-                </div>
-              )}
-
-              {/* 24h Auto-Backup Box */}
-              <div style={{ background: 'var(--bg-main)', border: '1px solid var(--border-color)', borderRadius: '10px', padding: '12px 14px', marginBottom: '14px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
-                  <div style={{ fontWeight: 700, fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <HardDrive size={15} color="var(--primary)" />
-                    <span>Daily Auto Backup Folder</span>
+                {/* 24h Auto-Backup Box */}
+                <div className="rounded-[10px] border border-border bg-background px-3.5 py-3">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1.5 text-[13px] font-bold">
+                      <HardDrive size={15} className="text-primary" />
+                      <span>Daily Auto Backup Folder</span>
+                    </div>
+                    {backupStatus?.autoConfigured ? (
+                      <Badge status="available" text={`Configured (Keep ${backupStatus.retentionCount})`} />
+                    ) : (
+                      <Badge status="cancelled" text="Not Configured" />
+                    )}
                   </div>
-                  {backupStatus?.autoConfigured ? (
-                    <Badge status="available" text={`Configured (Keep ${backupStatus.retentionCount})`} />
-                  ) : (
-                    <Badge status="cancelled" text="Not Configured" />
+
+                  <div className="mb-2 break-all rounded-[6px] border border-border bg-card px-2.5 py-1.5 font-mono text-[12px]">
+                    {backupStatus?.autoBackupDir || 'No auto-backup folder selected'}
+                  </div>
+
+                  {backupStatus?.autoDirInspection?.requiresAcknowledgement && (
+                    <Alert variant="warning" className="mb-2 flex items-start gap-1.5 border-[#F59E0B] bg-[#FEF3C7] py-2 text-[11px] text-[#92400E]">
+                      <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                      <div>
+                        <strong>Same-Disk Warning:</strong> {backupStatus.autoDirInspection.warningMessage}
+                      </div>
+                    </Alert>
                   )}
-                </div>
 
-                <div style={{ fontSize: '12px', fontFamily: 'monospace', background: '#FFFFFF', border: '1px solid var(--border-color)', padding: '7px 10px', borderRadius: '6px', marginBottom: '8px', wordBreak: 'break-all' }}>
-                  {backupStatus?.autoBackupDir || 'No auto-backup folder selected'}
-                </div>
-
-                {backupStatus?.autoDirInspection?.requiresAcknowledgement && (
-                  <div style={{ background: '#FEF3C7', border: '1px solid #F59E0B', color: '#92400E', padding: '8px 10px', borderRadius: '6px', fontSize: '11px', marginBottom: '8px', display: 'flex', gap: '6px', alignItems: 'flex-start' }}>
-                    <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '1px' }} />
-                    <div>
-                      <strong>Same-Disk Warning:</strong> {backupStatus.autoDirInspection.warningMessage}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] text-muted-foreground">
+                      Last auto-backup:{' '}
+                      <strong className="text-foreground">
+                        {backupStatus?.lastAutoAt
+                          ? backupStatus.lastAutoAt.slice(0, 19).replace('T', ' ')
+                          : 'Never'}
+                      </strong>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="secondary" onClick={handleChooseAutoBackupFolder}>
+                        Change Folder...
+                      </Button>
+                      <Button size="sm" onClick={handleRunAutoBackupNow}>
+                        Run Auto Backup Now
+                      </Button>
                     </div>
                   </div>
-                )}
+                </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                    Last auto-backup:{' '}
-                    <strong>
-                      {backupStatus?.lastAutoAt
-                        ? backupStatus.lastAutoAt.slice(0, 19).replace('T', ' ')
-                        : 'Never'}
+                {/* Weekly External USB Drive Backup Box */}
+                <div id="settings-external-backup" className="rounded-[10px] border border-border bg-background px-3.5 py-3">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1.5 text-[13px] font-bold">
+                      <Usb size={15} className="text-primary" />
+                      <span>Weekly USB Drive Backup</span>
+                    </div>
+                    {backupStatus?.weeklyOverdue ? (
+                      <Badge status="cancelled" text={`Overdue (${backupStatus.daysSinceExternal}d)`} />
+                    ) : (
+                      <Badge
+                        status="available"
+                        text={`OK (${backupStatus?.daysUntilExternalDue ?? 7}d remaining)`}
+                      />
+                    )}
+                  </div>
+
+                  <div className="mb-2 text-[11px] text-muted-foreground">
+                    Last external USB backup:{' '}
+                    <strong className="text-foreground">
+                      {backupStatus?.lastExternalAt
+                        ? `${backupStatus.lastExternalAt.slice(0, 16).replace('T', ' ')}${backupStatus.lastExternalDrive ? ` (${backupStatus.lastExternalDrive})` : ''}`
+                        : 'Never recorded. Connect a USB drive below.'}
                     </strong>
                   </div>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={handleChooseAutoBackupFolder}>
-                      Change Folder...
-                    </button>
-                    <button type="button" className="btn btn-primary btn-sm" onClick={handleRunAutoBackupNow}>
-                      Run Auto Backup Now
-                    </button>
-                  </div>
-                </div>
-              </div>
 
-              {/* Weekly External USB Drive Backup Box */}
-              <div id="settings-external-backup" style={{ background: 'var(--bg-main)', border: '1px solid var(--border-color)', borderRadius: '10px', padding: '12px 14px', marginBottom: '14px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
-                  <div style={{ fontWeight: 700, fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <Usb size={15} color="var(--primary)" />
-                    <span>Weekly USB Drive Backup</span>
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <Button size="sm" variant="secondary" onClick={refreshExternalDrives} disabled={loadingDrives}>
+                      <RefreshCw size={12} />
+                      <span>{loadingDrives ? 'Scanning...' : 'Refresh USB Drives'}</span>
+                    </Button>
+                    <Button size="sm" variant="secondary" onClick={() => handleCreateExternalBackup(null)}>
+                      Choose External Folder...
+                    </Button>
                   </div>
-                  {backupStatus?.weeklyOverdue ? (
-                    <Badge status="cancelled" text={`Overdue (${backupStatus.daysSinceExternal}d)`} />
+
+                  {externalDrives.length === 0 ? (
+                    <div className="text-[11px] italic text-muted-foreground">
+                      No removable USB drive detected. Plug in a USB drive and click &quot;Refresh USB Drives&quot;.
+                    </div>
                   ) : (
-                    <Badge
-                      status="available"
-                      text={`OK (${backupStatus?.daysUntilExternalDue ?? 7}d remaining)`}
-                    />
+                    <div className="flex flex-col gap-1.5">
+                      {externalDrives.map((d) => (
+                        <div
+                          key={d.driveLetter}
+                          className="flex items-center justify-between gap-2 rounded-[6px] border border-border bg-card px-2.5 py-1.5 text-[12px]"
+                        >
+                          <div>
+                            <strong>{d.driveLetter}</strong> — {d.volumeName}{' '}
+                            <span className="text-[11px] text-muted-foreground">
+                              ({d.model}, {d.freeSpaceBytes ? `${formatFileSize(d.freeSpaceBytes)} free` : 'ready'})
+                            </span>
+                          </div>
+                          <Button size="sm" onClick={() => handleCreateExternalBackup(d.defaultBackupDir)}>
+                            Back Up to {d.driveLetter}
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
 
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '8px' }}>
-                  Last external USB backup:{' '}
-                  <strong>
-                    {backupStatus?.lastExternalAt
-                      ? `${backupStatus.lastExternalAt.slice(0, 16).replace('T', ' ')}${backupStatus.lastExternalDrive ? ` (${backupStatus.lastExternalDrive})` : ''}`
-                      : 'Never recorded — connect a USB drive below'}
-                  </strong>
+                {/* Manual Snapshot & Restore Buttons */}
+                <div className="flex flex-wrap gap-2.5">
+                  <Button onClick={handleCreateBackup}>
+                    <Save size={14} />
+                    <span>Create Manual Backup Now</span>
+                  </Button>
+                  <Button variant="secondary" onClick={() => startRestoreFlow()}>
+                    <Upload size={14} />
+                    <span>Restore from File...</span>
+                  </Button>
+                  <Button variant="secondary" onClick={handleOpenBackupFolder}>
+                    <FolderOpen size={14} />
+                    <span>Open Backups Folder</span>
+                  </Button>
                 </div>
 
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '8px' }}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={refreshExternalDrives}
-                    disabled={loadingDrives}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                  >
-                    <RefreshCw size={12} />
-                    <span>{loadingDrives ? 'Scanning...' : 'Refresh USB Drives'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => handleCreateExternalBackup(null)}
-                  >
-                    Choose External Folder...
-                  </button>
-                </div>
-
-                {externalDrives.length === 0 ? (
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                    No removable USB drive detected. Plug in a USB drive and click &quot;Refresh USB Drives&quot;.
+                <div>
+                  <div className="mb-2 text-[13px] font-bold">
+                    Available Snapshot Backups ({backups.length})
                   </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    {externalDrives.map((d) => (
-                      <div
-                        key={d.driveLetter}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          background: '#FFFFFF',
-                          border: '1px solid var(--border-color)',
-                          borderRadius: '6px',
-                          padding: '6px 10px',
-                          fontSize: '12px'
-                        }}
-                      >
-                        <div>
-                          <strong>{d.driveLetter}</strong> — {d.volumeName}{' '}
-                          <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>
-                            ({d.model}, {d.freeSpaceBytes ? `${formatFileSize(d.freeSpaceBytes)} free` : 'ready'})
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={() => handleCreateExternalBackup(d.defaultBackupDir)}
-                        >
-                          Back Up to {d.driveLetter}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
 
-              {/* Manual Snapshot & Restore Buttons */}
-              <div style={{ display: 'flex', gap: '10px', marginBottom: '14px', flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }} onClick={handleCreateBackup}>
-                  <Save size={14} />
-                  <span>Create Manual Backup Now</span>
-                </button>
-                <button type="button" className="btn btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }} onClick={() => startRestoreFlow()}>
-                  <Upload size={14} />
-                  <span>Restore from File...</span>
-                </button>
-                <button type="button" className="btn btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }} onClick={handleOpenBackupFolder}>
-                  <FolderOpen size={14} />
-                  <span>Open Backups Folder</span>
-                </button>
-              </div>
-
-              <div style={{ fontSize: '13px', fontWeight: 700, marginBottom: '8px' }}>
-                Available Snapshot Backups ({backups.length})
-              </div>
-
-              {backups.length === 0 ? (
-                <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '12px', padding: '12px', background: 'var(--bg-main)', borderRadius: '6px' }}>
-                  No backups yet. Click &quot;Create Manual Backup Now&quot; to make your first backup.
-                </p>
-              ) : (
-                <div style={{ maxHeight: '220px', overflowY: 'auto', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}>
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Backup File</th>
-                        <th>Type</th>
-                        <th>Size</th>
-                        <th>Created</th>
-                        <th>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {backups.map((b, idx) => (
-                        <tr key={idx}>
-                          <td style={{ fontWeight: 600, fontSize: '11px' }}>
-                            <div>{b.fileName}</div>
-                            <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                              {b.format === 'obak' ? 'Protected (.obak)' : 'Old Format (.db)'}
-                            </div>
-                          </td>
-                          <td style={{ fontSize: '11px', textTransform: 'capitalize' }}>{b.backupType || 'manual'}</td>
-                          <td style={{ color: 'var(--text-muted)', fontSize: '11px' }}>{formatFileSize(b.sizeBytes)}</td>
-                          <td style={{ color: 'var(--text-muted)', fontSize: '11px' }}>{b.createdAt ? b.createdAt.slice(0, 16).replace('T', ' ') : ''}</td>
-                          <td>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              style={{ fontSize: '11px', padding: '2px 6px' }}
-                              onClick={() => startRestoreFlow(b.filePath)}
-                            >
-                              Restore
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  {backups.length === 0 ? (
+                    <p className="m-0 rounded-[6px] bg-background p-3 text-[12px] text-muted-foreground">
+                      No backups yet. Click &quot;Create Manual Backup Now&quot; to make your first backup.
+                    </p>
+                  ) : (
+                    <div className="max-h-[220px] overflow-y-auto rounded-[10px] border border-border">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Backup File</TableHead>
+                            <TableHead>Type</TableHead>
+                            <TableHead>Size</TableHead>
+                            <TableHead>Created</TableHead>
+                            <TableHead>Action</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {backups.map((b, idx) => (
+                            <TableRow key={idx}>
+                              <TableCell className="text-[11px] font-semibold">
+                                <div>{b.fileName}</div>
+                                <div className="text-[10px] font-normal text-muted-foreground">
+                                  {b.format === 'obak' ? 'Protected (.obak)' : 'Old Format (.db)'}
+                                </div>
+                              </TableCell>
+                              <TableCell className="text-[11px] capitalize">{b.backupType || 'manual'}</TableCell>
+                              <TableCell className="text-[11px] text-muted-foreground">{formatFileSize(b.sizeBytes)}</TableCell>
+                              <TableCell className="text-[11px] text-muted-foreground">
+                                {b.createdAt ? b.createdAt.slice(0, 16).replace('T', ' ') : ''}
+                              </TableCell>
+                              <TableCell>
+                                <Button size="xs" variant="secondary" onClick={() => startRestoreFlow(b.filePath)}>
+                                  Restore
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </CardContent>
+            </Card>
           </div>
 
-          {/* Right Column: User Management & Tamper-Evident Security Audit Log */}
-          <div>
-            <div className="card">
-              <div className="card-header">
-                <h3 className="card-title">Staff User Management</h3>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+          {/* Right Column */}
+          <div className="space-y-5">
+            {/* Staff User Management */}
+            <Card className="overflow-hidden">
+              <CardHeader>
+                <CardTitle>Staff User Management</CardTitle>
+                <Button
+                  size="sm"
                   onClick={() => {
                     setFormError('')
                     setUserForm({ username: '', displayName: '', role: 'receptionist_service_advisor', password: '' })
@@ -974,161 +968,148 @@ export const Settings = ({
                 >
                   <Plus size={13} />
                   <span>Add User</span>
-                </button>
+                </Button>
+              </CardHeader>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Display Name</TableHead>
+                      <TableHead>Username</TableHead>
+                      <TableHead>Role</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {users.map((u) => (
+                      <TableRow key={u.id}>
+                        <TableCell className="font-bold">{u.displayName}</TableCell>
+                        <TableCell className="text-muted-foreground">{u.username}</TableCell>
+                        <TableCell>
+                          <span className="text-[11px] font-semibold capitalize text-primary">
+                            {u.role ? u.role.replace(/_/g, ' ') : ''}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            status={u.isActive ? 'available' : 'off_duty'}
+                            text={u.isActive ? 'Active' : 'Inactive'}
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              size="xs"
+                              variant="secondary"
+                              title="Change User Password"
+                              onClick={() => {
+                                setFormError('')
+                                setSelectedUserForPassword(u)
+                                setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
+                                setIsPasswordModalOpen(true)
+                              }}
+                            >
+                              <Key size={12} />
+                              <span>Password</span>
+                            </Button>
+                            <Button
+                              size="icon-sm"
+                              variant="secondary"
+                              className="h-6.5 w-6.5"
+                              title="Edit User"
+                              onClick={() => {
+                                setFormError('')
+                                setEditingUser(u)
+                                setUserForm({
+                                  displayName: u.displayName,
+                                  role: u.role,
+                                  isActive: u.isActive
+                                })
+                              }}
+                            >
+                              <Pencil size={12} />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </div>
+            </Card>
 
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Display Name</th>
-                    <th>Username</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.map((u) => (
-                    <tr key={u.id}>
-                      <td>
-                        <div style={{ fontWeight: 700 }}>{u.displayName}</div>
-                      </td>
-                      <td style={{ color: 'var(--text-muted)' }}>{u.username}</td>
-                      <td>
-                        <span style={{ fontSize: '11px', textTransform: 'capitalize', fontWeight: 600, color: 'var(--primary)' }}>
-                          {u.role ? u.role.replace(/_/g, ' ') : ''}
-                        </span>
-                      </td>
-                      <td>
-                        <Badge
-                          status={u.isActive ? 'available' : 'off_duty'}
-                          text={u.isActive ? 'Active' : 'Inactive'}
-                        />
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', gap: '4px' }}>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            style={{ padding: '2px 6px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
-                            title="Change User Password"
-                            onClick={() => {
-                              setFormError('')
-                              setSelectedUserForPassword(u)
-                              setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
-                              setIsPasswordModalOpen(true)
-                            }}
-                          >
-                            <Key size={12} />
-                            <span>Password</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            style={{ padding: '2px 6px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                            title="Edit User"
-                            onClick={() => {
-                              setFormError('')
-                              setEditingUser(u)
-                              setUserForm({
-                                displayName: u.displayName,
-                                role: u.role,
-                                isActive: u.isActive
-                              })
-                            }}
-                          >
-                            <Pencil size={12} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Tamper-Evident Audit Trail Log */}
-            <div className="card" id="settings-audit-log">
-              <div className="card-header" style={{ flexWrap: 'wrap', gap: '8px' }}>
-                <h3 className="card-title">Security &amp; Action Audit Log</h3>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                  onClick={handleVerifyAuditIntegrity}
-                >
+            {/* Security & Action Audit Log */}
+            <Card id="settings-audit-log">
+              <CardHeader className="flex-wrap">
+                <CardTitle>Security &amp; Action Audit Log</CardTitle>
+                <Button size="sm" variant="secondary" onClick={handleVerifyAuditIntegrity}>
                   <ShieldCheck size={13} />
                   <span>Check Audit Integrity</span>
-                </button>
-              </div>
-
-              {auditVerification && (
-                <div
-                  style={{
-                    marginBottom: '10px',
-                    padding: '8px 10px',
-                    borderRadius: '6px',
-                    fontSize: '11px',
-                    background: auditVerification.valid ? '#ECFDF5' : '#FEF2F2',
-                    border: `1px solid ${auditVerification.valid ? '#A7F3D0' : '#FECACA'}`,
-                    color: auditVerification.valid ? '#065F46' : '#991B1B',
-                    fontWeight: 600,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px'
-                  }}
-                >
-                  {auditVerification.valid ? <CheckCircle2 size={14} /> : <ShieldAlert size={14} />}
-                  <span>
-                    {auditVerification.valid
-                      ? `Audit Log Verified (${auditVerification.chainedRows} entries checked)`
-                      : auditVerification.reason}
-                  </span>
-                </div>
-              )}
-
-              <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
-                {auditLogs.length === 0 ? (
-                  <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '12px' }}>
-                    No recent audit log actions.
-                  </p>
-                ) : (
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Time</th>
-                        <th>User</th>
-                        <th>Action</th>
-                        <th>Target</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {auditLogs.map((log) => (
-                        <tr key={log.id}>
-                          <td style={{ color: 'var(--text-muted)', fontSize: '10px' }}>
-                            {log.createdAt ? log.createdAt.slice(0, 16).replace('T', ' ') : ''}
-                          </td>
-                          <td style={{ fontWeight: 600, fontSize: '11px' }}>{log.displayName || log.username || 'System'}</td>
-                          <td>
-                            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--primary)' }}>
-                              {log.action}
-                            </span>
-                          </td>
-                          <td style={{ color: 'var(--text-muted)', fontSize: '11px' }}>
-                            {log.entityType} #{log.entityId}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {auditVerification && (
+                  <Alert
+                    variant={auditVerification.valid ? 'success' : 'destructive'}
+                    className={
+                      auditVerification.valid
+                        ? 'flex items-center gap-1.5 border-[#A7F3D0] bg-[#ECFDF5] py-2 text-[11px] font-semibold text-[#065F46]'
+                        : 'flex items-center gap-1.5 border-[#FECACA] bg-[#FEF2F2] py-2 text-[11px] font-semibold text-[#991B1B]'
+                    }
+                  >
+                    {auditVerification.valid ? <CheckCircle2 size={14} /> : <ShieldAlert size={14} />}
+                    <span>
+                      {auditVerification.valid
+                        ? `Audit Log Verified (${auditVerification.chainedRows} entries checked)`
+                        : auditVerification.reason}
+                    </span>
+                  </Alert>
                 )}
-              </div>
-            </div>
+
+                <div className="max-h-[300px] overflow-y-auto rounded-[10px] border border-border">
+                  {auditLogs.length === 0 ? (
+                    <p className="m-0 p-4 text-[12px] text-muted-foreground">
+                      No recent audit log actions.
+                    </p>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Time</TableHead>
+                          <TableHead>User</TableHead>
+                          <TableHead>Action</TableHead>
+                          <TableHead>Target</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {auditLogs.map((log) => (
+                          <TableRow key={log.id}>
+                            <TableCell className="text-[10px] text-muted-foreground">
+                              {log.createdAt ? log.createdAt.slice(0, 16).replace('T', ' ') : ''}
+                            </TableCell>
+                            <TableCell className="text-[11px] font-semibold">
+                              {log.displayName || log.username || 'System'}
+                            </TableCell>
+                            <TableCell className="text-[11px] font-semibold text-primary">
+                              {log.action}
+                            </TableCell>
+                            <TableCell className="text-[11px] text-muted-foreground">
+                              {log.entityType} #{log.entityId}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
           </div>
         </div>
       )}
 
-      {/* Disk Inspection Confirmation Modal (Auto-Backup Folder Picker) */}
+      {/* Disk Inspection Confirmation Modal */}
       {isAdmin && pendingAutoDirInspect && (
         <Modal
           isOpen={true}
@@ -1136,52 +1117,55 @@ export const Settings = ({
           onClose={() => setPendingAutoDirInspect(null)}
           footer={
             <>
-              <button type="button" className="btn btn-secondary" onClick={() => setPendingAutoDirInspect(null)}>
+              <Button variant="secondary" onClick={() => setPendingAutoDirInspect(null)}>
                 Cancel
-              </button>
-              <button type="button" className="btn btn-primary" onClick={handleConfirmAutoFolderWithStepUp}>
+              </Button>
+              <Button onClick={handleConfirmAutoFolderWithStepUp}>
                 Continue
-              </button>
+              </Button>
             </>
           }
         >
-          <div style={{ fontSize: '12px', fontFamily: 'monospace', background: 'var(--bg-main)', padding: '8px 10px', borderRadius: '6px', marginBottom: '12px' }}>
+          <div className="mb-3 break-all rounded-[6px] bg-background px-2.5 py-2 font-mono text-[12px]">
             {pendingAutoDirInspect.dirPath}
           </div>
 
-          <div
-            style={{
-              padding: '10px 12px',
-              borderRadius: '8px',
-              fontSize: '12px',
-              background: pendingAutoDirInspect.inspection?.requiresAcknowledgement ? '#FEF3C7' : '#ECFDF5',
-              border: `1px solid ${pendingAutoDirInspect.inspection?.requiresAcknowledgement ? '#F59E0B' : '#10B981'}`,
-              color: pendingAutoDirInspect.inspection?.requiresAcknowledgement ? '#92400E' : '#065F46'
-            }}
+          <Alert
+            variant={pendingAutoDirInspect.inspection?.requiresAcknowledgement ? 'warning' : 'success'}
+            className={
+              pendingAutoDirInspect.inspection?.requiresAcknowledgement
+                ? 'border-[#F59E0B] bg-[#FEF3C7] text-[#92400E]'
+                : 'border-[#10B981] bg-[#ECFDF5] text-[#065F46]'
+            }
           >
-            <div style={{ fontWeight: 700, marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              {pendingAutoDirInspect.inspection?.requiresAcknowledgement ? <AlertTriangle size={14} /> : <CheckCircle2 size={14} />}
+            <AlertTitle>
+              {pendingAutoDirInspect.inspection?.requiresAcknowledgement ? (
+                <AlertTriangle size={14} />
+              ) : (
+                <CheckCircle2 size={14} />
+              )}
               <span>{pendingAutoDirInspect.inspection?.warningTitle || 'Separate Drive Verified'}</span>
-            </div>
-            {pendingAutoDirInspect.inspection?.warningMessage && (
-              <p style={{ margin: '0 0 8px 0' }}>{pendingAutoDirInspect.inspection.warningMessage}</p>
-            )}
-            {pendingAutoDirInspect.inspection?.requiresAcknowledgement && (
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer', fontWeight: 700 }}>
-                <input
-                  type="checkbox"
-                  checked={sameDiskAckModal}
-                  onChange={(e) => setSameDiskAckModal(e.target.checked)}
-                  style={{ marginTop: '2px' }}
-                />
-                <span>I understand both drives share the same hardware/drive and want to use this location anyway.</span>
-              </label>
-            )}
-          </div>
+            </AlertTitle>
+            <AlertDescription>
+              {pendingAutoDirInspect.inspection?.warningMessage && (
+                <p className="m-0 mb-2">{pendingAutoDirInspect.inspection.warningMessage}</p>
+              )}
+              {pendingAutoDirInspect.inspection?.requiresAcknowledgement && (
+                <label className="flex cursor-pointer items-start gap-2 font-bold">
+                  <Checkbox
+                    checked={sameDiskAckModal}
+                    onCheckedChange={(checked) => setSameDiskAckModal(Boolean(checked))}
+                    className="mt-0.5"
+                  />
+                  <span>I understand both drives share the same hardware/drive and want to use this location anyway.</span>
+                </label>
+              )}
+            </AlertDescription>
+          </Alert>
         </Modal>
       )}
 
-      {/* Step-Up Admin Auth Modal for Restore or High-Risk Actions */}
+      {/* Step-Up Admin Auth Modals */}
       <StepUpAuthModal
         isOpen={Boolean(restoreTarget)}
         title="Confirm Database Restore"
@@ -1210,45 +1194,30 @@ export const Settings = ({
           onClose={() => setRevealedKeyModal({ open: false, key: '', copied: false, needsAck: false })}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn-secondary"
+              <Button
+                variant="secondary"
                 onClick={() => setRevealedKeyModal({ open: false, key: '', copied: false, needsAck: false })}
               >
                 Close
-              </button>
+              </Button>
               {revealedKeyModal.needsAck && (
-                <button type="button" className="btn btn-primary" onClick={handleAcknowledgeRecoveryKey}>
+                <Button onClick={handleAcknowledgeRecoveryKey}>
                   Confirm I Saved This Key
-                </button>
+                </Button>
               )}
             </>
           }
         >
-          <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: 0 }}>
+          <p className="mt-0 text-[12px] text-muted-foreground">
             Keep this key somewhere safe outside this PC. You will need it to restore a backup on another computer.
           </p>
-          <div
-            style={{
-              fontFamily: 'monospace',
-              fontSize: '15px',
-              fontWeight: 800,
-              letterSpacing: '0.8px',
-              background: 'var(--bg-main)',
-              border: '1px dashed #64748B',
-              borderRadius: '8px',
-              padding: '12px',
-              textAlign: 'center',
-              marginBottom: '12px'
-            }}
-          >
+          <div className="mb-3 rounded-[8px] border border-dashed border-[#64748B] bg-background p-3 text-center font-mono text-[15px] font-extrabold tracking-[0.8px]">
             {revealedKeyModal.key}
           </div>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(revealedKeyModal.key)
@@ -1258,16 +1227,11 @@ export const Settings = ({
             >
               {revealedKeyModal.copied ? <Check size={13} /> : <Copy size={13} />}
               <span>{revealedKeyModal.copied ? 'Copied!' : 'Copy Key'}</span>
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-              onClick={handleDownloadRecoverySheet}
-            >
+            </Button>
+            <Button size="sm" variant="secondary" onClick={handleDownloadRecoverySheet}>
               <Download size={13} />
               <span>Save Recovery Sheet (.txt)</span>
-            </button>
+            </Button>
           </div>
         </Modal>
       )}
@@ -1280,36 +1244,21 @@ export const Settings = ({
           onClose={() => setIsAddUserOpen(false)}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setIsAddUserOpen(false)}
-                disabled={isSubmitting}
-              >
+              <Button variant="secondary" onClick={() => setIsAddUserOpen(false)} disabled={isSubmitting}>
                 Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleCreateUser}
-                disabled={isSubmitting}
-              >
+              </Button>
+              <Button onClick={handleCreateUser} disabled={isSubmitting}>
                 {isSubmitting ? 'Creating...' : 'Create Account'}
-              </button>
+              </Button>
             </>
           }
         >
-          {formError && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
-              {formError}
-            </div>
-          )}
-          <form onSubmit={handleCreateUser}>
-            <div className="form-group">
-              <label className="form-label">Full Display Name <span className="req">*</span></label>
-              <input
+          {formError && <Alert variant="destructive" className="mb-3.5">{formError}</Alert>}
+          <form onSubmit={handleCreateUser} className="space-y-4">
+            <div>
+              <Label required>Full Display Name</Label>
+              <Input
                 type="text"
-                className="form-input"
                 value={userForm.displayName}
                 onChange={(e) => setUserForm({ ...userForm, displayName: e.target.value })}
                 placeholder="e.g. Kasun Silva"
@@ -1318,39 +1267,37 @@ export const Settings = ({
               />
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Username <span className="req">*</span></label>
-                <input
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label required>Username</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={userForm.username}
                   onChange={(e) => setUserForm({ ...userForm, username: e.target.value })}
                   placeholder="e.g. kasun"
                   required
                 />
               </div>
-
-              <div className="form-group">
-                <label className="form-label">Role Access Level <span className="req">*</span></label>
-                <select
-                  className="form-select"
-                  value={userForm.role}
-                  onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}
-                >
-                  <option value="admin_owner">Administrator / Owner</option>
-                  <option value="receptionist_service_advisor">Receptionist / Service Advisor</option>
-                  <option value="mechanic">Mechanic</option>
-                  <option value="inventory_billing">Inventory / Billing Staff</option>
-                </select>
+              <div>
+                <Label required>Role Access Level</Label>
+                <Select value={userForm.role} onValueChange={(val) => setUserForm({ ...userForm, role: val })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="admin_owner">Administrator / Owner</SelectItem>
+                    <SelectItem value="receptionist_service_advisor">Receptionist / Service Advisor</SelectItem>
+                    <SelectItem value="mechanic">Mechanic</SelectItem>
+                    <SelectItem value="inventory_billing">Inventory / Billing Staff</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Initial Password <span className="req">*</span></label>
-              <input
+            <div>
+              <Label required>Initial Password</Label>
+              <Input
                 type="password"
-                className="form-input"
                 value={userForm.password}
                 onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
                 placeholder="Enter account password (min 8 chars)"
@@ -1369,67 +1316,57 @@ export const Settings = ({
           onClose={() => setEditingUser(null)}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setEditingUser(null)}
-                disabled={isSubmitting}
-              >
+              <Button variant="secondary" onClick={() => setEditingUser(null)} disabled={isSubmitting}>
                 Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleUpdateUser}
-                disabled={isSubmitting}
-              >
+              </Button>
+              <Button onClick={handleUpdateUser} disabled={isSubmitting}>
                 {isSubmitting ? 'Saving...' : 'Update Account'}
-              </button>
+              </Button>
             </>
           }
         >
-          {formError && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
-              {formError}
-            </div>
-          )}
-          <form onSubmit={handleUpdateUser}>
-            <div className="form-group">
-              <label className="form-label">Full Display Name <span className="req">*</span></label>
-              <input
+          {formError && <Alert variant="destructive" className="mb-3.5">{formError}</Alert>}
+          <form onSubmit={handleUpdateUser} className="space-y-4">
+            <div>
+              <Label required>Full Display Name</Label>
+              <Input
                 type="text"
-                className="form-input"
                 value={userForm.displayName}
                 onChange={(e) => setUserForm({ ...userForm, displayName: e.target.value })}
                 required
               />
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Role Access Level</label>
-                <select
-                  className="form-select"
-                  value={userForm.role}
-                  onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}
-                >
-                  <option value="admin_owner">Administrator / Owner</option>
-                  <option value="receptionist_service_advisor">Receptionist / Service Advisor</option>
-                  <option value="mechanic">Mechanic</option>
-                  <option value="inventory_billing">Inventory / Billing Staff</option>
-                </select>
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label>Role Access Level</Label>
+                <Select value={userForm.role} onValueChange={(val) => setUserForm({ ...userForm, role: val })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="admin_owner">Administrator / Owner</SelectItem>
+                    <SelectItem value="receptionist_service_advisor">Receptionist / Service Advisor</SelectItem>
+                    <SelectItem value="mechanic">Mechanic</SelectItem>
+                    <SelectItem value="inventory_billing">Inventory / Billing Staff</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
-              <div className="form-group">
-                <label className="form-label">Account Status</label>
-                <select
-                  className="form-select"
-                  value={userForm.isActive}
-                  onChange={(e) => setUserForm({ ...userForm, isActive: parseInt(e.target.value, 10) })}
+              <div>
+                <Label>Account Status</Label>
+                <Select
+                  value={String(userForm.isActive)}
+                  onValueChange={(val) => setUserForm({ ...userForm, isActive: parseInt(val, 10) })}
                 >
-                  <option value={1}>Active</option>
-                  <option value={0}>Inactive / Suspended</option>
-                </select>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">Active</SelectItem>
+                    <SelectItem value="0">Inactive / Suspended</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
           </form>
@@ -1447,9 +1384,8 @@ export const Settings = ({
           }}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn-secondary"
+              <Button
+                variant="secondary"
                 onClick={() => {
                   setIsPasswordModalOpen(false)
                   setSelectedUserForPassword(null)
@@ -1457,30 +1393,20 @@ export const Settings = ({
                 disabled={isSubmitting}
               >
                 Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleChangePassword}
-                disabled={isSubmitting}
-              >
+              </Button>
+              <Button onClick={handleChangePassword} disabled={isSubmitting}>
                 {isSubmitting ? 'Updating...' : 'Update Password'}
-              </button>
+              </Button>
             </>
           }
         >
-          {formError && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
-              {formError}
-            </div>
-          )}
-          <form onSubmit={handleChangePassword}>
+          {formError && <Alert variant="destructive" className="mb-3.5">{formError}</Alert>}
+          <form onSubmit={handleChangePassword} className="space-y-4">
             {selectedUserForPassword?.id === currentUser?.id && (
-              <div className="form-group">
-                <label className="form-label">Current Password <span className="req">*</span></label>
-                <input
+              <div>
+                <Label required>Current Password</Label>
+                <Input
                   type="password"
-                  className="form-input"
                   value={passwordForm.currentPassword}
                   onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
                   placeholder="Enter current password"
@@ -1489,11 +1415,10 @@ export const Settings = ({
                 />
               </div>
             )}
-            <div className="form-group">
-              <label className="form-label">New Password <span className="req">*</span></label>
-              <input
+            <div>
+              <Label required>New Password</Label>
+              <Input
                 type="password"
-                className="form-input"
                 value={passwordForm.newPassword}
                 onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
                 placeholder="Minimum 8 characters"
@@ -1501,11 +1426,10 @@ export const Settings = ({
                 autoFocus={selectedUserForPassword?.id !== currentUser?.id}
               />
             </div>
-            <div className="form-group">
-              <label className="form-label">Confirm New Password <span className="req">*</span></label>
-              <input
+            <div>
+              <Label required>Confirm New Password</Label>
+              <Input
                 type="password"
-                className="form-input"
                 value={passwordForm.confirmPassword}
                 onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
                 placeholder="Repeat new password"

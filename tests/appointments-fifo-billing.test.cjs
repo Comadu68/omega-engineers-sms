@@ -97,7 +97,7 @@ async function runTests() {
   assert.strictEqual(batch1.remaining_qty, 10)
   console.log('✓ Base setup completed.\n')
 
-  // 2. SCRUM-17 / Bug WW-04: Appointment past-date & same-vehicle duplicate checks
+  // 2. Appointment past-date & same-vehicle duplicate checks
   console.log('[Test 2] SCRUM-17: Testing Appointment date and duplicate booking validations...')
   const now = new Date()
   const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
@@ -145,7 +145,7 @@ async function runTests() {
   }
   assert.strictEqual(vehicleDuplicateBlocked, true, 'Same vehicle duplicate booking in same slot must be blocked.')
 
-  // D) Feature WW-F2: no_show frees slot capacity
+  // D) no_show frees slot capacity
   appointmentService.updateStatus(appt1.id, 'no_show')
   const availAfterNoShow = appointmentService.checkAvailability({
     appointmentDate: tomorrowStr,
@@ -154,7 +154,7 @@ async function runTests() {
   assert.strictEqual(availAfterNoShow.available, true, 'Marking no_show must free up slot capacity.')
   console.log('✓ SCRUM-17 appointment validation & no-show capacity freeing passed.\n')
 
-  // 3. SCRUM-26 / Bug WW-05: Cancelling Job Card restores FIFO consumed parts
+  // 3. Cancelling Job Card restores FIFO consumed parts
   console.log('[Test 3] SCRUM-26: Testing FIFO parts deduction and cancellation restoration...')
   const job = jobService.create({
     customerId: customer.id,
@@ -178,7 +178,7 @@ async function runTests() {
   assert.strictEqual(itemAfterCancel.totalStock, 10, 'Cancelling job card must restore stock to 10')
   console.log('✓ SCRUM-26 stock restoration on cancellation passed.\n')
 
-  // 4. SCRUM-26 & SCRUM-31 / Bug WW-06: Modifying completed/cancelled/invoiced job cards is blocked
+  // 4. Modifying completed/cancelled/invoiced job cards is blocked
   console.log('[Test 4] SCRUM-26 & SCRUM-31: Testing immutability guards on closed/invoiced job cards...')
   let addPartOnCancelledBlocked = false
   try {
@@ -198,7 +198,7 @@ async function runTests() {
   jobService.addTask(job2.id, { description: 'Replace front brake pads', serviceCharge: 2500 })
   jobService.addPart(job2.id, { inventoryItemId: item.id, qty: 2 })
 
-  // 5. SCRUM-31 / Bug WW-07 & Feature WW-F1: Invoicing validations and completion guards
+  // 5. Invoicing validations and completion guards
   console.log('[Test 5] SCRUM-31: Testing completion guard, discount guards, and billing immutability...')
   // Incomplete job must be completed before invoicing
   let incompleteJobBlocked = false
@@ -260,7 +260,7 @@ async function runTests() {
   assert.strictEqual(addTaskInvoicedBlocked, true, 'Adding tasks to invoiced job card must be blocked.')
   console.log('✓ SCRUM-31 billing guards, completion rule, and invoice immutability passed.\n')
 
-  // 6. Plan 1 A5 & B-11a: Job state machine, audit snapshot on cancel, and vehicle/customer consistency
+  // 6. Job state machine, audit snapshot on cancel, and vehicle/customer consistency
   console.log('[Test 6] Plan 1 (A5/B-11a): Testing terminal cancelled transitions, non-string reason, audit snapshot, and vehicle-customer check...')
   // (a) Cancelled -> completed must throw Invalid status transition
   let resurrectBlocked = false

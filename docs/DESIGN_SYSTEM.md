@@ -28,13 +28,13 @@ Use local/system stack:
 Do not fetch fonts from the internet.
 
 ## Status mapping
-- Pending → amber
-- In Progress → blue
-- Completed → green
-- Cancelled → red
-- Available → green
-- Busy/Limited → amber
-- Full/Unavailable → red
+- Pending: amber
+- In Progress: blue
+- Completed: green
+- Cancelled: red
+- Available: green
+- Busy/Limited: amber
+- Full/Unavailable: red
 
 ## Navigation rule
 All tab labels use the same font size. Active tab uses selected background + white text + moderate weight only.

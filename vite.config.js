@@ -1,8 +1,12 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function omegaDevBridgePlugin() {
   return {
@@ -36,7 +40,12 @@ function omegaDevBridgePlugin() {
 }
 
 export default defineConfig({
-  plugins: [react(), omegaDevBridgePlugin()],
+  plugins: [react(), tailwindcss(), omegaDevBridgePlugin()],
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, 'src/renderer'),
+    },
+  },
   base: './',
   build: {
     outDir: 'dist',

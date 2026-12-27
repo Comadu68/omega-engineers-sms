@@ -1,6 +1,7 @@
 const crypto = require('crypto')
 const dbHelper = require('../../database/db.cjs')
 const permissions = require('../../shared/permissions.cjs')
+const keyManager = require('./keyManager.cjs')
 const { logAudit } = require('../utils/auditUtils.cjs')
 
 const MIN_PASSWORD_LENGTH = 8
@@ -616,6 +617,90 @@ const verifyAdminPassword = (callerUserId, password, { purpose = 'admin_step_up'
   return verified
 }
 
+const resetPasswordWithRecoveryKey = (payload = {}) => {
+  const { username, recoveryKey, newPassword } = payload || {}
+  if (typeof username !== 'string' || !username.trim()) {
+    throw new Error('Username is required.')
+  }
+  if (typeof recoveryKey !== 'string' || !recoveryKey.trim()) {
+    throw new Error('Recovery Key is required.')
+  }
+  if (typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`)
+  }
+
+  const cleanUsername = username.trim()
+  const lowerUsername = cleanUsername.toLowerCase()
+  const attempt = loginAttempts.get(lowerUsername)
+  const now = Date.now()
+  if (attempt && attempt.lockedUntil && now < attempt.lockedUntil) {
+    const remainingSec = Math.max(1, Math.ceil((attempt.lockedUntil - now) / 1000))
+    throw new Error(`Too many failed attempts. Please try again in ${remainingSec} seconds.`)
+  }
+  if (attempt && attempt.lockedUntil && now >= attempt.lockedUntil) {
+    loginAttempts.delete(lowerUsername)
+  }
+
+  const user = dbHelper.queryOne(
+    'SELECT id, username, display_name, role, is_active FROM users WHERE username = ?',
+    [cleanUsername]
+  )
+  if (!user) {
+    recordFailedLogin(lowerUsername, null)
+    throw new Error('Invalid username or Recovery Key.')
+  }
+  if (Number(user.is_active) !== 1) {
+    throw new Error('Account is inactive. Please contact your administrator.')
+  }
+  if (user.role !== 'admin_owner') {
+    throw new Error(
+      'Only the Station Owner account can reset a password with the Recovery Key. Staff members should ask an administrator to reset their password in Settings → Staff Accounts.'
+    )
+  }
+
+  const dbDir = dbHelper.getCurrentDbDir()
+  if (!dbDir) {
+    throw new Error('Offline Recovery Key reset is unavailable for in-memory databases.')
+  }
+
+  const { dekFingerprint, recoveryEnvelope } = keyManager.getRecoveryEnvelope(dbDir)
+  try {
+    const unwrappedDek = keyManager.unwrapDekWithRecoveryKey(recoveryKey, recoveryEnvelope)
+    if (keyManager.computeDekFingerprint(unwrappedDek) !== dekFingerprint) {
+      throw new Error('Recovery Key fingerprint mismatch.')
+    }
+  } catch (_) {
+    recordFailedLogin(lowerUsername, user)
+    try {
+      logAudit({
+        userId: user.id,
+        action: 'password_reset_recovery_failed',
+        entityType: 'users',
+        entityId: String(user.id),
+        details: { username: user.username, method: 'recovery_key' }
+      })
+    } catch (_) {}
+    throw new Error('Invalid Recovery Key. Please check all 26 characters (OMEGA-XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX).')
+  }
+
+  loginAttempts.delete(lowerUsername)
+  const passwordHash = hashPassword(newPassword)
+  dbHelper.runSql(
+    'UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+    [passwordHash, user.id]
+  )
+
+  logAudit({
+    userId: user.id,
+    action: 'password_reset_recovery_key',
+    entityType: 'users',
+    entityId: String(user.id),
+    details: { username: user.username, method: 'recovery_key' }
+  })
+
+  return { success: true, username: user.username }
+}
+
 module.exports = {
   ALLOWED_ROLES,
   isFirstRun,
@@ -637,6 +722,7 @@ module.exports = {
   changePassword,
   verifyUserPassword,
   verifyAdminPassword,
+  resetPasswordWithRecoveryKey,
   hashPassword,
   verifyPassword,
   resetLoginThrottle

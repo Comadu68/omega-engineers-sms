@@ -1,0 +1,147 @@
+/* Printable Invoice, 80mm POS Receipt, Windshield Sticker & Report Print Rules */
+.invoice-paper {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 36px 44px;
+  max-width: 840px;
+  margin: 0 auto;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+}
+
+.pos-receipt-paper {
+  background: #FFFFFF;
+  border: 1px dashed #6B778C;
+  border-radius: 4px;
+  padding: 18px 16px;
+  width: 302px;
+  max-width: 100%;
+  margin: 0 auto;
+  font-family: "Consolas", "Courier New", monospace;
+  color: #000000;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.pos-status-badge {
+  display: inline-block;
+  background: #000000;
+  color: #FFFFFF;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.pos-divider {
+  border-top: 1px dashed #000000;
+  margin: 8px 0;
+}
+
+.print-only-header {
+  display: none;
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #152033;
+}
+
+.perforated-cut-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 32px 0 24px 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.perforated-cut-line::before,
+.perforated-cut-line::after {
+  content: "";
+  flex: 1;
+  border-top: 1.5px dashed #9AA6B8;
+}
+
+.windshield-sticker {
+  width: 240px;
+  padding: 16px;
+  border: 2px dashed #152033;
+  border-radius: 8px;
+  text-align: center;
+  margin: 0 auto;
+  background: #FAFAFA;
+}
+
+.windshield-sticker .sticker-brand {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--primary);
+}
+
+.windshield-sticker .sticker-headline {
+  font-size: 13px;
+  font-weight: 800;
+  margin: 8px 0;
+  text-transform: uppercase;
+}
+
+.windshield-sticker .sticker-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  padding: 4px 0;
+  border-bottom: 1px dotted #D1D5DB;
+}
+
+.windshield-sticker .sticker-footer {
+  font-size: 9px;
+  color: var(--muted-foreground);
+  margin-top: 8px;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-target,
+  .print-target *,
+  .invoice-paper,
+  .invoice-paper *,
+  .pos-receipt-paper,
+  .pos-receipt-paper * {
+    visibility: visible;
+  }
+  .print-only-header {
+    display: block !important;
+  }
+  .print-target,
+  .invoice-paper {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+  }
+  .pos-receipt-paper {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 80mm;
+    max-width: 80mm;
+    border: none;
+    box-shadow: none;
+    padding: 4mm;
+    margin: 0;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
