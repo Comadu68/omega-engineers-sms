@@ -3,6 +3,7 @@ import { KeyRound, ShieldAlert, CheckCircle2 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { Alert } from '@/components/ui/alert'
 import { Separator } from '@/components/ui/separator'
@@ -176,8 +177,7 @@ export const Login = ({ onLoginSuccess }) => {
                   Forgot password?
                 </button>
               </div>
-              <Input
-                type="password"
+              <PasswordInput
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter password"
@@ -253,8 +253,7 @@ export const Login = ({ onLoginSuccess }) => {
 
                   <div>
                     <Label>New Password (min 8 characters)</Label>
-                    <Input
-                      type="password"
+                    <PasswordInput
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Enter new password"
@@ -264,8 +263,7 @@ export const Login = ({ onLoginSuccess }) => {
 
                   <div>
                     <Label>Confirm New Password</Label>
-                    <Input
-                      type="password"
+                    <PasswordInput
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter new password"

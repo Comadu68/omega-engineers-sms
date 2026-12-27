@@ -3,6 +3,7 @@ import { ShieldAlert, KeyRound, AlertTriangle } from 'lucide-react'
 import { Modal } from './Modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
@@ -139,8 +140,7 @@ export const StepUpAuthModal = ({
 
         <div>
           <Label required>Administrator Password</Label>
-          <Input
-            type="password"
+          <PasswordInput
             value={adminPassword}
             onChange={(e) => setAdminPassword(e.target.value)}
             placeholder="Enter your Administrator password"

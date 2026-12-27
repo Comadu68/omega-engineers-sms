@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Lock, ArrowRight, LogOut } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { Alert } from '@/components/ui/alert'
 
@@ -62,8 +62,7 @@ export const LockScreenModal = ({ user, onUnlocked, onLogout }) => {
           <form onSubmit={handleUnlock} className="space-y-4">
             <div>
               <Label>Password</Label>
-              <Input
-                type="password"
+              <PasswordInput
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter password to unlock"
