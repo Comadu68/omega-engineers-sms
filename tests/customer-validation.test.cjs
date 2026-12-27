@@ -20,9 +20,7 @@ async function runTests() {
   console.log('Isolated Database Path:', testDbPath)
   console.log('========================================================\n')
 
-  // --------------------------------------------------------------------------
   // 1. Valid Sinhala/English names and supported local/+94/0094 phones work
-  // --------------------------------------------------------------------------
   console.log('Test 1: Valid Sinhala/English names and supported local/+94/0094 phones work')
 
   const cust1 = customerService.create({
@@ -70,9 +68,7 @@ async function runTests() {
 
   console.log('✓ Test 1 Passed: Valid Sinhala/English names and local/+94/0094 phones created successfully.\n')
 
-  // --------------------------------------------------------------------------
   // 2. Empty/whitespace inputs and malformed phones are rejected with no write
-  // --------------------------------------------------------------------------
   console.log('Test 2: Empty/whitespace inputs and malformed phones are rejected with no write')
 
   const initialCount = customerService.list().length
@@ -132,9 +128,7 @@ async function runTests() {
 
   console.log('✓ Test 2 Passed: Malformed and whitespace inputs strictly rejected without database writes.\n')
 
-  // --------------------------------------------------------------------------
   // 3. Local and international equivalents detect the same existing phone, including legacy formatting
-  // --------------------------------------------------------------------------
   console.log('Test 3: Local and international equivalents detect the same existing phone, including legacy formatting')
 
   // Seed a legacy record with raw international formatting and spaces directly into DB
@@ -162,9 +156,7 @@ async function runTests() {
 
   console.log('✓ Test 3 Passed: Multi-format Sri Lankan phone matching detects existing legacy records.\n')
 
-  // --------------------------------------------------------------------------
   // 4. A duplicate ordinary write is blocked pending confirmation; explicit confirmation permits separate record
-  // --------------------------------------------------------------------------
   console.log('Test 4: Duplicate ordinary write blocked pending confirmation; explicit override allows shared phone')
 
   const beforeDupCount = customerService.list().length
@@ -200,9 +192,7 @@ async function runTests() {
 
   console.log('✓ Test 4 Passed: Duplicate blocked by default; deliberate confirmation allows separate shared-phone record.\n')
 
-  // --------------------------------------------------------------------------
   // 5. Updating a record with its own number is allowed; changing to another customer's number triggers warning
-  // --------------------------------------------------------------------------
   console.log("Test 5: Self-update allowed; changing to another customer's number triggers warning")
 
   // Update cust1 with the exact same number (different format +94) -> Allowed without warning
@@ -239,9 +229,7 @@ async function runTests() {
 
   console.log('✓ Test 5 Passed: Self-updates permitted; foreign phone updates trigger warning unless confirmed.\n')
 
-  // --------------------------------------------------------------------------
   // 6. Invalid edits leave original record unchanged
-  // --------------------------------------------------------------------------
   console.log('Test 6: Invalid edits leave original record unchanged')
 
   const beforeEditState = customerService.get(cust2.id)
@@ -269,9 +257,7 @@ async function runTests() {
 
   console.log('✓ Test 6 Passed: Invalid updates leave database records untouched.\n')
 
-  // --------------------------------------------------------------------------
   // 7. Existing customer/vehicle relationships and name/registration-number search still work
-  // --------------------------------------------------------------------------
   console.log('Test 7: Customer/vehicle relationships and name/registration-number search still work')
 
   // Register vehicles to customers

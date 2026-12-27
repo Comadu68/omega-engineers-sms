@@ -23,9 +23,7 @@ async function runInventoryValidationTests() {
   console.log('======================================================================')
 
   try {
-    // -------------------------------------------------------------------------
     // Setup synthetic base fixtures: Admin User, Customer, Vehicle, Job Card
-    // -------------------------------------------------------------------------
     console.log('\n[Setup] Creating synthetic base entities...')
     const admin = authService.setupAdmin({
       username: 'inv_tester',
@@ -60,9 +58,7 @@ async function runInventoryValidationTests() {
     assert.ok(validJob.id, 'Synthetic job card must be created')
     console.log(`✓ Synthetic setup ready (Job ID: ${validJob.id}, User ID: ${admin.id})`)
 
-    // -------------------------------------------------------------------------
     // TEST 1: String Input Validation (Names, SKU, Categories & Omitted Defaults)
-    // -------------------------------------------------------------------------
     console.log('\n[Test 1] String input validation: Whitespace-only values & sensible defaults')
 
     // Whitespace-only name must be rejected
@@ -104,9 +100,7 @@ async function runInventoryValidationTests() {
     assert.ok(defaultItem.sku.startsWith('INV-'), 'Default SKU should be auto-generated')
     console.log('✓ String validation and omitted-field defaults passed')
 
-    // -------------------------------------------------------------------------
     // TEST 2: Numeric Input Validation (NaN, Infinity, '12abc', Negatives, Decimals)
-    // -------------------------------------------------------------------------
     console.log('\n[Test 2] Numeric input validation in createItem & updateItem')
 
     // Partial strings like '12abc', '10.5xyz'
@@ -221,9 +215,7 @@ async function runInventoryValidationTests() {
 
     console.log('✓ Numeric input validation in createItem & updateItem passed')
 
-    // -------------------------------------------------------------------------
     // TEST 3: receiveBatch Input Validation & Fractional Quantities
-    // -------------------------------------------------------------------------
     console.log('\n[Test 3] receiveBatch input validation')
 
     // Missing or invalid item
@@ -303,9 +295,7 @@ async function runInventoryValidationTests() {
 
     console.log('✓ receiveBatch input validation and duplicate prevention passed')
 
-    // -------------------------------------------------------------------------
     // TEST 4: FIFO Consumption Input Validation (consumeFifo)
-    // -------------------------------------------------------------------------
     console.log('\n[Test 4] consumeFifo input validation')
 
     assert.throws(
@@ -346,9 +336,7 @@ async function runInventoryValidationTests() {
 
     console.log('✓ consumeFifo input validation passed')
 
-    // -------------------------------------------------------------------------
     // TEST 5: Insufficient Stock Guarantee (No batch mutation, no partial rows)
-    // -------------------------------------------------------------------------
     console.log('\n[Test 5] Insufficient stock: State immutability assertion')
 
     // Item has only 15.5 units available
@@ -392,9 +380,7 @@ async function runInventoryValidationTests() {
 
     console.log('✓ Insufficient stock immutability guarantee passed')
 
-    // -------------------------------------------------------------------------
     // TEST 6: FIFO Transaction Rollback After Mutation (Deterministic failure)
-    // -------------------------------------------------------------------------
     console.log('\n[Test 6] FIFO transaction rollback after mutation')
 
     // Setup an isolated item for rollback testing
@@ -456,9 +442,7 @@ async function runInventoryValidationTests() {
 
     console.log('✓ FIFO transaction rollback after mutation verified (ACID atomicity intact)')
 
-    // -------------------------------------------------------------------------
     // TEST 7: FIFO Multi-Batch Ordering, Tie-Breakers, Snapshots, Depletion & Restore
-    // -------------------------------------------------------------------------
     console.log('\n[Test 7] Multi-batch FIFO: Date ordering, ID tie-breaker, snapshots & restore')
 
     const fifoItem = inventoryService.createItem({
@@ -565,9 +549,7 @@ async function runInventoryValidationTests() {
 
     console.log('✓ Multi-batch FIFO ordering, tie-breakers, snapshots, restore & exact depletion passed')
 
-    // -------------------------------------------------------------------------
     // TEST 8: Low-Stock Boundary Rule (totalStock <= minimumStockLevel)
-    // -------------------------------------------------------------------------
     console.log('\n[Test 8] Low-stock boundary rule verification (Below, Equal, Above boundaries)')
 
     const alertItem = inventoryService.createItem({
@@ -624,9 +606,7 @@ async function runInventoryValidationTests() {
 
     console.log('✓ Low-stock boundary rule (Below, Equal, Above) verified accurately')
 
-    // -------------------------------------------------------------------------
-    // TEST 9: Duplicate SKU, Missing References & SCRUM-24 Category Filtering
-    // -------------------------------------------------------------------------
+    // TEST 9: Duplicate SKU, Missing References & Category Filtering
     console.log('\n[Test 9] Duplicate SKU, missing references, and category filters (SCRUM-24)')
 
     // Duplicate SKU on createItem
@@ -667,7 +647,7 @@ async function runInventoryValidationTests() {
       'Removing non-existent job part must throw error'
     )
 
-    // Category Filtering Coverage (SCRUM-24)
+    // Category Filtering Coverage
     const allFluids = inventoryService.list({ category: 'Fluids & Coolants' })
     assert.ok(allFluids.length >= 2, 'Should find fluids items')
     assert.ok(allFluids.every((i) => i.category === 'Fluids & Coolants'), 'Every item in filter must be Fluids & Coolants')
@@ -684,9 +664,7 @@ async function runInventoryValidationTests() {
 
     console.log('✓ Duplicate SKU, missing references, and category filters passed')
 
-    // -------------------------------------------------------------------------
-    // TEST 10: Supplier CRUD, Phone Validation, Purchase Batches & Stock Danger List (SCRUM-25, 28, 29)
-    // -------------------------------------------------------------------------
+    // TEST 10: Supplier CRUD, Phone Validation, Purchase Batches & Stock Danger List
     console.log('\n[Test 10] Supplier CRUD, GRN Purchase Batches, and Stock Danger List (SCRUM-25, 28, 29)')
 
     assert.throws(

@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
 
 const RECENT_CUSTOMERS_KEY = 'omega.recentCustomers'
 
@@ -45,7 +48,6 @@ export const CustomerPicker = ({
   const containerRef = useRef(null)
   const effectiveInputRef = inputRef || localInputRef
 
-  // Hydrate 5 most recently used customers from localStorage via customers.get
   useEffect(() => {
     let active = true
     const loadRecent = async () => {
@@ -79,7 +81,6 @@ export const CustomerPicker = ({
     return () => { active = false }
   }, [selectedCustomer?.id])
 
-  // Debounced server search (250ms, limit 20)
   useEffect(() => {
     if (!isOpen) return
     let active = true
@@ -110,7 +111,6 @@ export const CustomerPicker = ({
     }
   }, [query, isOpen, recentRows])
 
-  // Close dropdown on outside click
   useEffect(() => {
     const onDocClick = (e) => {
       if (containerRef.current && !containerRef.current.contains(e.target)) {
@@ -154,31 +154,20 @@ export const CustomerPicker = ({
 
   if (selectedCustomer) {
     return (
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '8px 12px',
-          border: '1px solid var(--primary)',
-          background: '#F5F7FF',
-          borderRadius: 'var(--radius-sm)',
-          fontSize: '13px'
-        }}
-      >
-        <div>
-          <strong>{selectedCustomer.fullName}</strong>
-          <span style={{ color: 'var(--text-muted)', marginLeft: '6px' }}>
+      <div className="flex items-center justify-between rounded-[8px] border border-primary bg-[#F5F7FF] px-3 py-2 text-[13px]">
+        <div className="min-w-0 truncate">
+          <strong className="font-semibold text-foreground">{selectedCustomer.fullName}</strong>
+          <span className="ml-1.5 text-muted-foreground">
             — {selectedCustomer.phone}
             {typeof selectedCustomer.vehicleCount === 'number'
               ? ` — ${selectedCustomer.vehicleCount} ${selectedCustomer.vehicleCount === 1 ? 'vehicle' : 'vehicles'}`
               : ''}
           </span>
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          style={{ padding: '2px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+        <Button
+          size="xs"
+          variant="secondary"
+          className="ml-2 shrink-0"
           onClick={() => {
             onSelect(null)
             setIsOpen(true)
@@ -187,30 +176,22 @@ export const CustomerPicker = ({
         >
           <X size={12} />
           <span>Change</span>
-        </button>
+        </Button>
       </div>
     )
   }
 
   return (
-    <div ref={containerRef} style={{ position: 'relative' }}>
-      <div style={{ position: 'relative' }}>
+    <div ref={containerRef} className="relative">
+      <div className="relative">
         <Search
           size={14}
-          style={{
-            position: 'absolute',
-            left: '10px',
-            top: '50%',
-            transform: 'translateY(-50%)',
-            color: 'var(--text-muted)',
-            pointerEvents: 'none'
-          }}
+          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
         />
-        <input
+        <Input
           ref={effectiveInputRef}
           type="text"
-          className="form-input"
-          style={{ paddingLeft: '32px' }}
+          className="pl-8"
           value={query}
           autoFocus={autoFocus}
           placeholder="Search customer by name, phone, or plate no..."
@@ -224,27 +205,13 @@ export const CustomerPicker = ({
       </div>
 
       {isOpen && (
-        <div
-          style={{
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            top: 'calc(100% + 4px)',
-            zIndex: 50,
-            background: '#FFFFFF',
-            border: '1px solid var(--border-color)',
-            borderRadius: 'var(--radius-md)',
-            boxShadow: '0 8px 24px rgba(15, 23, 42, 0.14)',
-            maxHeight: '240px',
-            overflowY: 'auto'
-          }}
-        >
+        <div className="absolute inset-x-0 top-[calc(100%+4px)] z-[65] max-h-[240px] overflow-y-auto rounded-[10px] border border-border bg-card shadow-[0_8px_24px_rgba(15,23,42,0.14)]">
           {loading ? (
-            <div style={{ padding: '10px 12px', fontSize: '12px', color: 'var(--text-muted)' }}>
+            <div className="px-3 py-2.5 text-[12px] text-muted-foreground">
               Searching customers...
             </div>
           ) : rows.length === 0 ? (
-            <div style={{ padding: '10px 12px', fontSize: '12px', color: 'var(--text-muted)' }}>
+            <div className="px-3 py-2.5 text-[12px] text-muted-foreground">
               No matching customers found. Click &quot;+ New&quot; above to add.
             </div>
           ) : (
@@ -256,40 +223,26 @@ export const CustomerPicker = ({
                   pickCustomer(c)
                 }}
                 onMouseEnter={() => setHighlightIdx(idx)}
-                style={{
-                  padding: '8px 12px',
-                  cursor: 'pointer',
-                  fontSize: '13px',
-                  background: idx === highlightIdx ? '#EEF2FF' : '#FFFFFF',
-                  borderBottom: '1px solid #F1F5F9',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center'
-                }}
+                className={cn(
+                  'flex cursor-pointer items-center justify-between border-b border-border-subtle px-3 py-2 text-[13px] transition-colors',
+                  idx === highlightIdx ? 'bg-accent' : 'bg-card'
+                )}
               >
-                <span>
-                  <strong>{c.fullName}</strong>{' '}
-                  <span style={{ color: 'var(--text-muted)' }}>
+                <span className="min-w-0 truncate">
+                  <strong className="font-semibold text-foreground">{c.fullName}</strong>{' '}
+                  <span className="text-muted-foreground">
                     — {c.phone} — {c.vehicleCount || 0} {c.vehicleCount === 1 ? 'vehicle' : 'vehicles'}
                   </span>
                 </span>
                 {c.isRecent && (
-                  <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--primary)', background: '#E0E7FF', padding: '1px 6px', borderRadius: '4px' }}>
+                  <span className="ml-2 shrink-0 rounded bg-[#E0E7FF] px-1.5 py-0.5 text-[10px] font-bold text-primary">
                     Recent
                   </span>
                 )}
               </div>
             ))
           )}
-          <div
-            style={{
-              padding: '6px 12px',
-              fontSize: '11px',
-              color: 'var(--text-muted)',
-              background: '#F8FAFC',
-              borderTop: '1px solid var(--border-color)'
-            }}
-          >
+          <div className="border-t border-border bg-[#F8FAFC] px-3 py-1.5 text-[11px] text-muted-foreground">
             Type a name, phone or registration • ↑↓ move, Enter select
           </div>
         </div>

@@ -1,5 +1,19 @@
 const dbHelper = require('../../database/db.cjs')
 const inventoryService = require('./inventoryService.cjs')
+const { logAudit } = require('../utils/auditUtils.cjs')
+const {
+  asTrimmedString,
+  asOptionalTrimmedString,
+  asNonNegativeNumber,
+  asOptionalInt
+} = require('../utils/coerce.cjs')
+
+const TRANSITIONS = Object.freeze({
+  pending: ['in_progress', 'completed', 'cancelled'],
+  in_progress: ['pending', 'completed', 'cancelled'],
+  completed: ['cancelled'],
+  cancelled: []
+})
 
 const generateJobNo = () => {
   const maxJob = dbHelper.queryOne('SELECT MAX(id) AS maxId FROM job_cards')
@@ -149,18 +163,22 @@ const create = ({
   tasks = [],
   userId = null
 }) => {
-  if (!customerId || !vehicleId || !complaint) {
+  const cleanComplaint = asTrimmedString(complaint)
+  if (!customerId || !vehicleId || !cleanComplaint) {
     throw new Error('Customer, Vehicle, and Complaint/Service request are required.')
   }
 
   return dbHelper.runTransaction(() => {
+    const vehicle = dbHelper.queryOne('SELECT id, customer_id FROM vehicles WHERE id = ?', [vehicleId])
+    if (!vehicle) {
+      throw new Error('Selected vehicle not found.')
+    }
+    if (Number(vehicle.customer_id) !== Number(customerId)) {
+      throw new Error('Selected vehicle does not belong to the selected customer.')
+    }
+
     const jobNo = generateJobNo()
-    const parsedOdometer = odometer !== null && odometer !== undefined && String(odometer).trim() !== ''
-      ? parseInt(odometer, 10)
-      : null
-    const validOdometer = parsedOdometer !== null && Number.isFinite(parsedOdometer) && parsedOdometer >= 0
-      ? parsedOdometer
-      : null
+    const validOdometer = asOptionalInt(odometer)
 
     const res = dbHelper.runSql(
       `INSERT INTO job_cards (job_no, appointment_id, customer_id, vehicle_id, complaint, service_details, odometer, created_by)
@@ -170,8 +188,8 @@ const create = ({
         appointmentId || null,
         customerId,
         vehicleId,
-        complaint.trim(),
-        serviceDetails.trim(),
+        cleanComplaint,
+        asTrimmedString(serviceDetails),
         validOdometer,
         userId
       ]
@@ -198,15 +216,16 @@ const create = ({
     // If initial tasks provided
     if (Array.isArray(tasks)) {
       for (const t of tasks) {
-        if (t.description && t.description.trim()) {
+        const desc = asTrimmedString(t?.description)
+        if (desc) {
           dbHelper.runSql(
             `INSERT INTO job_tasks (job_card_id, description, service_charge, note)
              VALUES (?, ?, ?, ?)`,
             [
               jobId,
-              t.description.trim(),
-              Math.max(0, parseFloat(t.serviceCharge) || 0),
-              t.note ? t.note.trim() : ''
+              desc,
+              asNonNegativeNumber(t?.serviceCharge, 0),
+              asTrimmedString(t?.note)
             ]
           )
         }
@@ -241,7 +260,7 @@ const assertJobEditable = (jobCardId) => {
   return job
 }
 
-const updateStatus = (id, status, cancellationReason = null) => {
+const updateStatus = (id, status, cancellationReason = null, userId = null) => {
   const valid = ['pending', 'in_progress', 'completed', 'cancelled']
   if (!valid.includes(status)) throw new Error('Invalid job status.')
 
@@ -249,13 +268,24 @@ const updateStatus = (id, status, cancellationReason = null) => {
     const existing = dbHelper.queryOne('SELECT status FROM job_cards WHERE id = ?', [id])
     if (!existing) throw new Error('Job Card not found.')
 
+    if (status === existing.status) {
+      return get(id)
+    }
+
+    const allowedNext = TRANSITIONS[existing.status] || []
+    if (!allowedNext.includes(status)) {
+      throw new Error(`Invalid status transition: ${existing.status} -> ${status}.`)
+    }
+
+    const cleanReason = asOptionalTrimmedString(cancellationReason)
+
     if (status === 'completed') {
       const taskCount = dbHelper.queryOne('SELECT COUNT(*) AS c FROM job_tasks WHERE job_card_id = ?', [id])?.c || 0
       const partCount = dbHelper.queryOne('SELECT COUNT(*) AS c FROM job_parts WHERE job_card_id = ?', [id])?.c || 0
       if (taskCount === 0 && partCount === 0) {
         throw new Error('Cannot complete a Job Card without any recorded tasks or spare parts.')
       }
-    } else if (status === 'cancelled' && existing.status !== 'cancelled') {
+    } else if (status === 'cancelled') {
       // Check if active invoice exists
       const activeInvoice = dbHelper.queryOne(
         "SELECT id, invoice_no FROM invoices WHERE job_card_id = ? AND payment_status != 'void'",
@@ -265,9 +295,29 @@ const updateStatus = (id, status, cancellationReason = null) => {
         throw new Error(`Cannot cancel Job Card because active invoice ${activeInvoice.invoice_no} exists. Please void the invoice first.`)
       }
 
+      // Snapshot tasks and parts to audit_log before restorePartQty removes job_parts rows
+      const tasksSnapshot = dbHelper.queryAll(
+        'SELECT id, description, service_charge, status FROM job_tasks WHERE job_card_id = ?',
+        [id]
+      )
+      const partsSnapshot = dbHelper.queryAll(
+        'SELECT id, inventory_batch_id, qty, selling_price_at_use, unit_cost_at_use FROM job_parts WHERE job_card_id = ?',
+        [id]
+      )
+      logAudit({
+        userId,
+        action: 'cancel_job',
+        entityType: 'job_card',
+        entityId: id,
+        details: {
+          reason: cleanReason,
+          tasks: tasksSnapshot,
+          parts: partsSnapshot
+        }
+      })
+
       // Restore all consumed FIFO parts back to inventory batches
-      const parts = dbHelper.queryAll('SELECT id FROM job_parts WHERE job_card_id = ?', [id])
-      for (const p of parts) {
+      for (const p of partsSnapshot) {
         inventoryService.restorePartQty(p.id)
       }
     }
@@ -280,7 +330,7 @@ const updateStatus = (id, status, cancellationReason = null) => {
            cancellation_reason = CASE WHEN ? = 'cancelled' THEN ? ELSE cancellation_reason END,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
-      [status, status, status, status, cancellationReason ? cancellationReason.trim() : null, id]
+      [status, status, status, status, cleanReason, id]
     )
 
     return get(id)
@@ -306,25 +356,33 @@ const assignMechanic = (jobId, mechanicId, userId = null) => {
   })
 }
 
-const addTask = (jobId, { description, serviceCharge = 0, note = '' }) => {
-  if (!description || !description.trim()) {
+const addTask = (jobId, { description, serviceCharge = 0, note = '' } = {}) => {
+  const cleanDescription = asTrimmedString(description)
+  if (!cleanDescription) {
     throw new Error('Task description is required.')
   }
   assertJobEditable(jobId)
   dbHelper.runSql(
     'INSERT INTO job_tasks (job_card_id, description, service_charge, note) VALUES (?, ?, ?, ?)',
-    [jobId, description.trim(), Math.max(0, parseFloat(serviceCharge) || 0), note.trim()]
+    [jobId, cleanDescription, asNonNegativeNumber(serviceCharge, 0), asTrimmedString(note)]
   )
   return get(jobId)
 }
 
-const updateTask = (taskId, { description, status, serviceCharge, note }) => {
+const updateTask = (taskId, { description, status, serviceCharge, note } = {}) => {
   const task = dbHelper.queryOne('SELECT job_card_id FROM job_tasks WHERE id = ?', [taskId])
   if (!task) throw new Error('Task not found.')
   assertJobEditable(task.job_card_id)
 
   const valid = ['pending', 'in_progress', 'completed', 'cancelled']
   if (status && !valid.includes(status)) throw new Error('Invalid task status.')
+
+  const cleanDesc = asOptionalTrimmedString(description)
+  const cleanNote = typeof note === 'string' ? note.trim() : null
+  const cleanCharge =
+    serviceCharge !== undefined && serviceCharge !== null
+      ? asNonNegativeNumber(serviceCharge, 0)
+      : null
 
   dbHelper.runSql(
     `UPDATE job_tasks
@@ -335,10 +393,10 @@ const updateTask = (taskId, { description, status, serviceCharge, note }) => {
          completed_at = CASE WHEN ? = 'completed' THEN CURRENT_TIMESTAMP ELSE completed_at END
      WHERE id = ?`,
     [
-      description?.trim() || null,
+      cleanDesc,
       status || null,
-      serviceCharge !== undefined ? Math.max(0, parseFloat(serviceCharge)) : null,
-      note?.trim() ?? null,
+      cleanCharge,
+      cleanNote,
       status || null,
       taskId
     ]

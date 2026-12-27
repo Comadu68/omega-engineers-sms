@@ -1,11 +1,36 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Search, Plus, ArrowRight, X, AlertTriangle, CheckCircle2 } from 'lucide-react'
+import { Plus, ArrowRight, X, AlertTriangle } from 'lucide-react'
+import { toast } from 'sonner'
 import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
 import { CustomerPicker, recordRecentCustomer } from '../components/CustomerPicker'
 import { JobCardDetail } from './JobCardDetail'
 import { canPerformAction } from '../utils/actionPermissions'
 import { validateCustomerInputs } from '../utils/customerValidation'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input, SearchInput } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Alert } from '@/components/ui/alert'
+import { FilterChip } from '@/components/ui/filter-chip'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@/components/ui/table'
 
 const EMPTY_INLINE_CUSTOMER = {
   fullName: '',
@@ -38,10 +63,8 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
   const [mechanics, setMechanics] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
-  const [activeFilter, setActiveFilter] = useState('all') // 'all', 'pending', 'in_progress', 'completed', 'cancelled'
-  const [toast, setToast] = useState(null)
+  const [activeFilter, setActiveFilter] = useState('all')
 
-  // New Job Card Modal
   const [isNewJobModalOpen, setIsNewJobModalOpen] = useState(false)
   const [selectedCustomerObj, setSelectedCustomerObj] = useState(null)
   const [customerVehicles, setCustomerVehicles] = useState([])
@@ -59,7 +82,6 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
   const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Inline Customer & Vehicle Sub-Modals (UX-01)
   const [inlineCustomerOpen, setInlineCustomerOpen] = useState(false)
   const [inlineCustomerForm, setInlineCustomerForm] = useState(EMPTY_INLINE_CUSTOMER)
   const [inlineCustomerFieldErrors, setInlineCustomerFieldErrors] = useState({})
@@ -77,10 +99,13 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
   const taskDescRefs = useRef([])
 
   const showToast = (message, actionLabel = null, onAction = null) => {
-    setToast({ message, actionLabel, onAction })
-    setTimeout(() => {
-      setToast((prev) => (prev?.message === message ? null : prev))
-    }, 5000)
+    if (actionLabel && onAction) {
+      toast.success(message, {
+        action: { label: actionLabel, onClick: onAction }
+      })
+    } else {
+      toast.success(message)
+    }
   }
 
   useEffect(() => {
@@ -377,7 +402,6 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
     }
   }
 
-  // Count stats across all matching jobs (independent of active status chip)
   const allCount = jobCards.length
   const pendingCount = jobCards.filter((j) => j.status === 'pending').length
   const inProgressCount = jobCards.filter((j) => j.status === 'in_progress').length
@@ -387,7 +411,6 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
     ? jobCards
     : jobCards.filter((j) => j.status === activeFilter)
 
-  // If a specific job detail is opened
   if (selectedJobId) {
     return (
       <JobCardDetail
@@ -400,215 +423,136 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
   }
 
   return (
-    <div className="content-scrollable">
-      {toast && (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: '22px',
-            right: '24px',
-            zIndex: 1200,
-            background: '#152033',
-            color: '#FFFFFF',
-            padding: '10px 14px',
-            borderRadius: '8px',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.2)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            fontSize: '13px'
-          }}
-        >
-          <CheckCircle2 size={16} color="#34D399" />
-          <span>{toast.message}</span>
-          {toast.actionLabel && toast.onAction && (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              style={{ padding: '2px 8px' }}
-              onClick={() => {
-                toast.onAction()
-                setToast(null)
-              }}
-            >
-              {toast.actionLabel}
-            </button>
-          )}
-        </div>
-      )}
+    <div className="flex-1 overflow-y-auto px-8 pt-6 pb-10">
       {/* Top Toolbar */}
-      <div className="toolbar">
-        <div className="search-input-wrap">
-          <span className="search-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
-            <Search size={14} />
-          </span>
-          <input
-            type="text"
-            className="search-input"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by Job ID, customer, vehicle no..."
-          />
-        </div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3.5">
+        <SearchInput
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by Job ID, customer, vehicle no..."
+        />
         {canCreateJob && (
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={openNewJobModal}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-          >
+          <Button onClick={openNewJobModal}>
             <Plus size={15} />
             <span>New Job Card</span>
-          </button>
+          </Button>
         )}
       </div>
 
       {/* Filter Chips */}
-      <div className="toolbar" style={{ marginBottom: '14px' }}>
-        <div className="filter-chips">
-          <button
-            type="button"
-            className={`chip ${activeFilter === 'all' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('all')}
-          >
-            All Jobs <span className="chip-count">{allCount}</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${activeFilter === 'pending' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('pending')}
-          >
-            Pending <span className="chip-count">{pendingCount}</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${activeFilter === 'in_progress' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('in_progress')}
-          >
-            In Progress <span className="chip-count">{inProgressCount}</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${activeFilter === 'completed' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('completed')}
-          >
-            Completed <span className="chip-count">{completedCount}</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${activeFilter === 'cancelled' ? 'active' : ''}`}
-            onClick={() => setActiveFilter('cancelled')}
-          >
-            Cancelled <span className="chip-count">{cancelledCount}</span>
-          </button>
-        </div>
+      <div className="mb-3.5 flex flex-wrap items-center gap-2">
+        <FilterChip active={activeFilter === 'all'} count={allCount} onClick={() => setActiveFilter('all')}>
+          All Jobs
+        </FilterChip>
+        <FilterChip active={activeFilter === 'pending'} count={pendingCount} onClick={() => setActiveFilter('pending')}>
+          Pending
+        </FilterChip>
+        <FilterChip active={activeFilter === 'in_progress'} count={inProgressCount} onClick={() => setActiveFilter('in_progress')}>
+          In Progress
+        </FilterChip>
+        <FilterChip active={activeFilter === 'completed'} count={completedCount} onClick={() => setActiveFilter('completed')}>
+          Completed
+        </FilterChip>
+        <FilterChip active={activeFilter === 'cancelled'} count={cancelledCount} onClick={() => setActiveFilter('cancelled')}>
+          Cancelled
+        </FilterChip>
       </div>
 
       {/* Main Job Cards Table */}
-      <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: '24px' }}>
+      <Card className="mb-6 overflow-hidden">
         {loading ? (
-          <div style={{ padding: '36px', textAlign: 'center', color: 'var(--text-muted)' }}>
-            Loading job cards...
+          <div className="space-y-3 p-6">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-3/4" />
           </div>
         ) : filteredJobCards.length === 0 ? (
-          <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
+          <div className="p-10 text-center text-[13px] text-muted-foreground">
             {canCreateJob
               ? 'No job cards found for this filter. Click "+ New Job Card" to open one.'
               : 'No job cards found for this filter.'}
           </div>
         ) : (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Job Card ID</th>
-                <th>Customer</th>
-                <th>Vehicle No &amp; Model</th>
-                <th>Service / Issue</th>
-                <th>Assigned Mechanic</th>
-                <th>Date Opened</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredJobCards.map((j) => (
-                <tr key={j.id}>
-                  <td style={{ fontWeight: 800 }}>{j.jobNo}</td>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{j.customerName}</div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{j.customerPhone}</div>
-                  </td>
-                  <td>
-                    <div style={{ fontWeight: 700, color: 'var(--primary)' }}>{j.registrationNo}</div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{j.vehicleMake} {j.vehicleModel}</div>
-                  </td>
-                  <td style={{ maxWidth: '220px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {j.complaint}
-                  </td>
-                  <td>
-                    {j.mechanicName ? (
-                      <span style={{ fontWeight: 600 }}>{j.mechanicName}</span>
-                    ) : (
-                      <span style={{ color: 'var(--text-light)', fontStyle: 'italic' }}>Unassigned</span>
-                    )}
-                  </td>
-                  <td style={{ color: 'var(--text-muted)', fontSize: '12px' }}>
-                    {j.openedAt ? j.openedAt.slice(0, 10) : '—'}
-                  </td>
-                  <td><Badge status={j.status} /></td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                      onClick={() => setSelectedJobId(j.id)}
-                    >
-                      <span>View Details</span>
-                      <ArrowRight size={13} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Job Card ID</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Vehicle No &amp; Model</TableHead>
+                  <TableHead>Service / Issue</TableHead>
+                  <TableHead>Assigned Mechanic</TableHead>
+                  <TableHead>Date Opened</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredJobCards.map((j) => (
+                  <TableRow key={j.id}>
+                    <TableCell className="font-extrabold">{j.jobNo}</TableCell>
+                    <TableCell>
+                      <div className="font-semibold">{j.customerName}</div>
+                      <div className="text-[11px] text-muted-foreground">{j.customerPhone}</div>
+                    </TableCell>
+                    <TableCell>
+                      <div className="font-bold text-primary">{j.registrationNo}</div>
+                      <div className="text-[11px] text-muted-foreground">{j.vehicleMake} {j.vehicleModel}</div>
+                    </TableCell>
+                    <TableCell className="max-w-[220px] truncate">{j.complaint}</TableCell>
+                    <TableCell>
+                      {j.mechanicName ? (
+                        <span className="font-semibold">{j.mechanicName}</span>
+                      ) : (
+                        <span className="italic text-text-light">Unassigned</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-[12px] text-muted-foreground">
+                      {j.openedAt ? j.openedAt.slice(0, 10) : '—'}
+                    </TableCell>
+                    <TableCell><Badge status={j.status} /></TableCell>
+                    <TableCell>
+                      <Button size="sm" variant="secondary" onClick={() => setSelectedJobId(j.id)}>
+                        <span>View Details</span>
+                        <ArrowRight size={13} />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
-      </div>
+      </Card>
 
-      {/* Available Mechanics Panel at Bottom (Master Guide Spec) */}
-      <div className="card">
-        <div className="card-header">
-          <h3 className="card-title">Available Mechanics for Work Assignment</h3>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+      {/* Available Mechanics Panel */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Available Mechanics for Work Assignment</CardTitle>
+          <div className="text-[12px] text-muted-foreground">
             Quick overview of technicians ready for pending work allocation
           </div>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
-          {mechanics.map((m) => (
-            <div
-              key={m.id}
-              style={{
-                padding: '12px 14px',
-                borderRadius: 'var(--radius-md)',
-                background: 'var(--bg-main)',
-                border: '1px solid var(--border-color)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between'
-              }}
-            >
-              <div>
-                <div style={{ fontWeight: 700, fontSize: '13px' }}>{m.name}</div>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{m.specialty}</div>
-                <div style={{ fontSize: '11px', marginTop: '2px' }}>
-                  Workload: <strong>{m.activeWorkload} active {m.activeWorkload === 1 ? 'job' : 'jobs'}</strong>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-3.5">
+            {mechanics.map((m) => (
+              <div
+                key={m.id}
+                className="flex items-center justify-between gap-3 rounded-[10px] border border-border bg-background px-3.5 py-3"
+              >
+                <div>
+                  <div className="text-[13px] font-bold">{m.name}</div>
+                  <div className="text-[11px] text-muted-foreground">{m.specialty}</div>
+                  <div className="mt-0.5 text-[11px]">
+                    Workload: <strong>{m.activeWorkload} active {m.activeWorkload === 1 ? 'job' : 'jobs'}</strong>
+                  </div>
                 </div>
+                <Badge status={m.availabilityStatus} />
               </div>
-              <Badge status={m.availabilityStatus} />
-            </div>
-          ))}
-        </div>
-      </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
 
       {/* New Job Card Modal */}
       {isNewJobModalOpen && (
@@ -622,45 +566,34 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
             }
           }}
           footer={
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '12px' }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-muted)', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
+            <div className="flex w-full items-center justify-between gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] text-muted-foreground">
+                <Checkbox
                   checked={keepJobModalOnCreate}
-                  onChange={(e) => setKeepJobModalOnCreate(e.target.checked)}
+                  onCheckedChange={(checked) => setKeepJobModalOnCreate(Boolean(checked))}
                 />
                 <span>Save &amp; keep open for next car</span>
               </label>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setIsNewJobModalOpen(false)}
-                  disabled={isSubmitting}
-                >
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={() => setIsNewJobModalOpen(false)} disabled={isSubmitting}>
                   Cancel
-                </button>
-                <button
-                  type="submit"
-                  form="new-job-form"
-                  className="btn btn-primary"
-                  disabled={isSubmitting}
-                >
+                </Button>
+                <Button type="submit" form="new-job-form" disabled={isSubmitting}>
                   {isSubmitting ? 'Opening Job...' : (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <>
                       <span>Open Job Card</span>
                       <ArrowRight size={14} />
-                    </span>
+                    </>
                   )}
-                </button>
+                </Button>
               </div>
             </div>
           }
         >
           {formError && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
+            <Alert variant="destructive" className="mb-3.5">
               {formError}
-            </div>
+            </Alert>
           )}
 
           <form
@@ -672,15 +605,15 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
                 handleCreateJobCard(e)
               }
             }}
+            className="space-y-4"
           >
-            <div className="form-row">
-              <div className="form-group">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <label className="form-label" style={{ margin: 0 }}>Customer <span className="req">*</span></label>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    style={{ padding: '2px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <Label required className="mb-0">Customer</Label>
+                  <Button
+                    size="xs"
+                    variant="secondary"
                     onClick={() => {
                       setInlineCustomerError('')
                       setInlineCustomerFieldErrors({})
@@ -691,7 +624,7 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
                   >
                     <Plus size={12} />
                     <span>New</span>
-                  </button>
+                  </Button>
                 </div>
                 <CustomerPicker
                   selectedCustomer={selectedCustomerObj}
@@ -701,14 +634,13 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
                 />
               </div>
 
-              <div className="form-group">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <label className="form-label" style={{ margin: 0 }}>Vehicle <span className="req">*</span></label>
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <Label required className="mb-0">Vehicle</Label>
                   {jobForm.customerId && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      style={{ padding: '2px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                    <Button
+                      size="xs"
+                      variant="secondary"
                       onClick={() => {
                         setInlineVehicleError('')
                         setInlineVehicleForm(EMPTY_INLINE_VEHICLE)
@@ -717,29 +649,27 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
                     >
                       <Plus size={12} />
                       <span>New</span>
-                    </button>
+                    </Button>
                   )}
                 </div>
                 {jobForm.customerId && customerVehicles.length > 3 && (
-                  <input
+                  <Input
                     type="text"
-                    className="form-input"
-                    style={{ marginBottom: '6px' }}
+                    className="mb-1.5"
                     value={vehicleSearch}
                     onChange={(e) => setVehicleSearch(e.target.value)}
                     placeholder="Filter customer vehicles..."
                   />
                 )}
                 {!jobForm.customerId ? (
-                  <div style={{ padding: '8px 12px', border: '1px dashed var(--border-color)', borderRadius: 'var(--radius-sm)', fontSize: '12px', color: 'var(--text-muted)' }}>
+                  <div className="rounded-[8px] border border-dashed border-border px-3 py-2 text-[12px] text-muted-foreground">
                     Select or add a customer first
                   </div>
                 ) : customerVehicles.length === 0 ? (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', border: '1px dashed var(--border-color)', borderRadius: 'var(--radius-sm)', fontSize: '12px', color: 'var(--text-muted)' }}>
+                  <div className="flex items-center justify-between rounded-[8px] border border-dashed border-border px-3 py-2 text-[12px] text-muted-foreground">
                     <span>No vehicles found for customer</span>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
+                    <Button
+                      size="xs"
                       onClick={() => {
                         setInlineVehicleError('')
                         setInlineVehicleForm(EMPTY_INLINE_VEHICLE)
@@ -747,14 +677,12 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
                       }}
                     >
                       + Add Vehicle
-                    </button>
+                    </Button>
                   </div>
                 ) : (
-                  <select
-                    className="form-select"
-                    value={jobForm.vehicleId}
-                    onChange={(e) => {
-                      const nextId = e.target.value
+                  <Select
+                    value={jobForm.vehicleId ? String(jobForm.vehicleId) : undefined}
+                    onValueChange={(nextId) => {
                       const chosen = customerVehicles.find((v) => String(v.id) === String(nextId))
                       setJobForm((prev) => ({
                         ...prev,
@@ -762,42 +690,48 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
                         odometer: !prev.odometer && chosen?.mileage ? String(chosen.mileage) : prev.odometer
                       }))
                     }}
-                    required
                   >
-                    <option value="">Select vehicle...</option>
-                    {customerVehicles.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.registrationNo} — {v.make} {v.model}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select vehicle..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {customerVehicles.map((v) => (
+                        <SelectItem key={v.id} value={String(v.id)}>
+                          {v.registrationNo} — {v.make} {v.model}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 )}
               </div>
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Assign Mechanic</label>
-                <select
-                  className="form-select"
-                  value={jobForm.mechanicId}
-                  onChange={(e) => setJobForm({ ...jobForm, mechanicId: e.target.value })}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <Label>Assign Mechanic</Label>
+                <Select
+                  value={jobForm.mechanicId ? String(jobForm.mechanicId) : '__unassigned__'}
+                  onValueChange={(val) => setJobForm({ ...jobForm, mechanicId: val === '__unassigned__' ? '' : val })}
                 >
-                  <option value="">-- Assign Later / Unassigned --</option>
-                  {mechanics.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name} ({m.specialty}) • {m.activeWorkload} active {m.activeWorkload === 1 ? 'job' : 'jobs'}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger>
+                    <SelectValue placeholder="-- Assign Later / Unassigned --" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__unassigned__">-- Assign Later / Unassigned --</SelectItem>
+                    {mechanics.map((m) => (
+                      <SelectItem key={m.id} value={String(m.id)}>
+                        {m.name} ({m.specialty}) • {m.activeWorkload} active {m.activeWorkload === 1 ? 'job' : 'jobs'}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
-              <div className="form-group">
-                <label className="form-label">Current Odometer (km)</label>
-                <input
+              <div>
+                <Label>Current Odometer (km)</Label>
+                <Input
                   ref={odometerInputRef}
                   type="number"
-                  className="form-input"
                   value={jobForm.odometer}
                   onChange={(e) => setJobForm({ ...jobForm, odometer: e.target.value })}
                   placeholder="e.g. 45000"
@@ -805,11 +739,10 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
               </div>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Customer Complaint / Service Request <span className="req">*</span></label>
-              <textarea
+            <div>
+              <Label required>Customer Complaint / Service Request</Label>
+              <Textarea
                 ref={complaintInputRef}
-                className="form-textarea"
                 rows={2}
                 value={jobForm.complaint}
                 onChange={(e) => setJobForm({ ...jobForm, complaint: e.target.value })}
@@ -819,66 +752,60 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
             </div>
 
             {/* Initial Tasks */}
-            <div style={{ marginTop: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <label className="form-label" style={{ margin: 0 }}>Initial Service Operations / Tasks (Enter on last charge adds row)</label>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                  onClick={() => handleAddTaskRow(true)}
-                >
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <Label className="mb-0">Initial Service Operations / Tasks (Enter on last charge adds row)</Label>
+                <Button size="sm" variant="secondary" onClick={() => handleAddTaskRow(true)}>
                   <Plus size={13} />
                   <span>Add Row</span>
-                </button>
+                </Button>
               </div>
 
-              {jobForm.tasks.map((t, idx) => (
-                <div key={idx} className="form-row" style={{ marginBottom: '8px' }}>
-                  <div style={{ flex: 2 }}>
-                    <input
-                      ref={(el) => { taskDescRefs.current[idx] = el }}
-                      type="text"
-                      className="form-input"
-                      value={t.description}
-                      onChange={(e) => handleTaskChange(idx, 'description', e.target.value)}
-                      placeholder="e.g. Oil change, Brake pad replacement"
-                    />
+              <div className="space-y-2">
+                {jobForm.tasks.map((t, idx) => (
+                  <div key={idx} className="flex items-center gap-2.5">
+                    <div className="flex-[2]">
+                      <Input
+                        ref={(el) => { taskDescRefs.current[idx] = el }}
+                        type="text"
+                        value={t.description}
+                        onChange={(e) => handleTaskChange(idx, 'description', e.target.value)}
+                        placeholder="e.g. Oil change, Brake pad replacement"
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <Input
+                        type="number"
+                        value={t.serviceCharge}
+                        onChange={(e) => handleTaskChange(idx, 'serviceCharge', e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && idx === jobForm.tasks.length - 1) {
+                            e.preventDefault()
+                            handleAddTaskRow(true)
+                          }
+                        }}
+                        placeholder="Labour charge (Rs.)"
+                      />
+                    </div>
+                    {jobForm.tasks.length > 1 && (
+                      <Button
+                        size="icon"
+                        variant="destructive"
+                        onClick={() => handleRemoveTaskRow(idx)}
+                        title="Remove task"
+                      >
+                        <X size={14} />
+                      </Button>
+                    )}
                   </div>
-                  <div style={{ flex: 1 }}>
-                    <input
-                      type="number"
-                      className="form-input"
-                      value={t.serviceCharge}
-                      onChange={(e) => handleTaskChange(idx, 'serviceCharge', e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && idx === jobForm.tasks.length - 1) {
-                          e.preventDefault()
-                          handleAddTaskRow(true)
-                        }
-                      }}
-                      placeholder="Labour charge (Rs.)"
-                    />
-                  </div>
-                  {jobForm.tasks.length > 1 && (
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm"
-                      style={{ padding: '0 8px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                      onClick={() => handleRemoveTaskRow(idx)}
-                      title="Remove task"
-                    >
-                      <X size={13} />
-                    </button>
-                  )}
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </form>
         </Modal>
       )}
 
-      {/* UX-01 Inline Customer Modal */}
+      {/* Inline Customer Modal */}
       {inlineCustomerOpen && (
         <Modal
           isOpen={true}
@@ -889,81 +816,64 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
           }}
           footer={
             inlineDuplicateDialog ? (
-              <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setInlineDuplicateDialog(null)}
-                  disabled={inlineSubmitting}
-                >
+              <div className="flex w-full justify-between">
+                <Button variant="secondary" onClick={() => setInlineDuplicateDialog(null)} disabled={inlineSubmitting}>
                   Edit Phone
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
+                </Button>
+                <Button
                   onClick={() => handleInlineCustomerSave(null, { allowDuplicate: true })}
                   disabled={inlineSubmitting}
                 >
                   Create Anyway (Shared Phone)
-                </button>
+                </Button>
               </div>
             ) : (
-              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', width: '100%' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setInlineCustomerOpen(false)}
-                  disabled={inlineSubmitting}
-                >
+              <div className="flex w-full justify-end gap-2">
+                <Button variant="secondary" onClick={() => setInlineCustomerOpen(false)} disabled={inlineSubmitting}>
                   Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
+                </Button>
+                <Button
+                  variant="secondary"
                   onClick={(e) => handleInlineCustomerSave(e, { keepAdding: true })}
                   disabled={inlineSubmitting}
                 >
                   Save &amp; Add Another
-                </button>
-                <button
-                  type="submit"
-                  form="inline-customer-form"
-                  className="btn btn-primary"
-                  disabled={inlineSubmitting}
-                >
+                </Button>
+                <Button type="submit" form="inline-customer-form" disabled={inlineSubmitting}>
                   {inlineSubmitting ? 'Saving...' : 'Save Customer'}
-                </button>
+                </Button>
               </div>
             )
           }
         >
           {inlineCustomerError && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '12px' }}>
+            <Alert variant="destructive" className="mb-3">
               {inlineCustomerError}
-            </div>
+            </Alert>
           )}
 
           {inlineDuplicateDialog ? (
             <div>
-              <div style={{ background: '#FEF3C7', border: '1px solid #FCD34D', borderRadius: '6px', padding: '10px 12px', marginBottom: '12px', fontSize: '12px', color: '#92400E', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <AlertTriangle size={16} />
-                <span>Phone number <strong>{inlineCustomerForm.phone}</strong> is already registered. Select an existing customer below to avoid duplicates:</span>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <Alert variant="warning" className="mb-3 flex items-center gap-2 border-[#FCD34D] bg-[#FEF3C7] text-[#92400E]">
+                <AlertTriangle size={16} className="shrink-0" />
+                <span>
+                  Phone number <strong>{inlineCustomerForm.phone}</strong> is already registered. Select an existing customer below to avoid duplicates:
+                </span>
+              </Alert>
+              <div className="flex flex-col gap-2">
                 {inlineDuplicateDialog.map((dup) => (
                   <div
                     key={dup.id}
-                    style={{ border: '1px solid var(--border-color)', borderRadius: '6px', padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                    className="flex items-center justify-between rounded-[8px] border border-border px-3 py-2.5"
                   >
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: '13px' }}>{dup.fullName}</div>
-                      <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                      <div className="text-[13px] font-bold">{dup.fullName}</div>
+                      <div className="text-[12px] text-muted-foreground">
                         {dup.phone} • {dup.vehicleCount || 0} vehicles
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
+                    <Button
+                      size="sm"
                       onClick={() => {
                         setInlineDuplicateDialog(null)
                         setInlineCustomerOpen(false)
@@ -971,19 +881,18 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
                       }}
                     >
                       Use Existing Customer
-                    </button>
+                    </Button>
                   </div>
                 ))}
               </div>
             </div>
           ) : (
-            <form id="inline-customer-form" onSubmit={(e) => handleInlineCustomerSave(e)}>
-              <div className="form-row">
-                <div className="form-group">
-                  <label className="form-label">Full Name <span className="req">*</span></label>
-                  <input
+            <form id="inline-customer-form" onSubmit={(e) => handleInlineCustomerSave(e)} className="space-y-4">
+              <div className="grid grid-cols-2 gap-3.5">
+                <div>
+                  <Label required>Full Name</Label>
+                  <Input
                     type="text"
-                    className="form-input"
                     value={inlineCustomerForm.fullName}
                     onChange={(e) => setInlineCustomerForm({ ...inlineCustomerForm, fullName: e.target.value })}
                     placeholder="e.g. Anura Perera"
@@ -991,54 +900,50 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
                     required
                   />
                   {inlineCustomerFieldErrors.fullName && (
-                    <div style={{ color: '#EF4444', fontSize: '11px', marginTop: '3px' }}>{inlineCustomerFieldErrors.fullName}</div>
+                    <div className="mt-1 text-[11px] text-[#EF4444]">{inlineCustomerFieldErrors.fullName}</div>
                   )}
                 </div>
-                <div className="form-group">
-                  <label className="form-label">Phone <span className="req">*</span></label>
-                  <input
+                <div>
+                  <Label required>Phone</Label>
+                  <Input
                     type="text"
-                    className="form-input"
                     value={inlineCustomerForm.phone}
                     onChange={(e) => setInlineCustomerForm({ ...inlineCustomerForm, phone: e.target.value })}
                     placeholder="077 123 4567"
                     required
                   />
                   {inlineCustomerFieldErrors.phone && (
-                    <div style={{ color: '#EF4444', fontSize: '11px', marginTop: '3px' }}>{inlineCustomerFieldErrors.phone}</div>
+                    <div className="mt-1 text-[11px] text-[#EF4444]">{inlineCustomerFieldErrors.phone}</div>
                   )}
                 </div>
               </div>
-              <div className="form-row">
-                <div className="form-group">
-                  <label className="form-label">Email</label>
-                  <input
+              <div className="grid grid-cols-2 gap-3.5">
+                <div>
+                  <Label>Email</Label>
+                  <Input
                     type="email"
-                    className="form-input"
                     value={inlineCustomerForm.email}
                     onChange={(e) => setInlineCustomerForm({ ...inlineCustomerForm, email: e.target.value })}
                     placeholder="Optional"
                   />
                   {inlineCustomerFieldErrors.email && (
-                    <div style={{ color: '#EF4444', fontSize: '11px', marginTop: '3px' }}>{inlineCustomerFieldErrors.email}</div>
+                    <div className="mt-1 text-[11px] text-[#EF4444]">{inlineCustomerFieldErrors.email}</div>
                   )}
                 </div>
-                <div className="form-group">
-                  <label className="form-label">Address</label>
-                  <input
+                <div>
+                  <Label>Address</Label>
+                  <Input
                     type="text"
-                    className="form-input"
                     value={inlineCustomerForm.address}
                     onChange={(e) => setInlineCustomerForm({ ...inlineCustomerForm, address: e.target.value })}
                     placeholder="Optional"
                   />
                 </div>
               </div>
-              <div className="form-group">
-                <label className="form-label">Notes</label>
-                <input
+              <div>
+                <Label>Notes</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={inlineCustomerForm.notes}
                   onChange={(e) => setInlineCustomerForm({ ...inlineCustomerForm, notes: e.target.value })}
                   placeholder="Optional customer notes"
@@ -1049,7 +954,7 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
         </Modal>
       )}
 
-      {/* UX-01 Inline Vehicle Modal */}
+      {/* Inline Vehicle Modal */}
       {inlineVehicleOpen && (
         <Modal
           isOpen={true}
@@ -1057,37 +962,26 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
           onClose={() => setInlineVehicleOpen(false)}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setInlineVehicleOpen(false)}
-                disabled={inlineSubmitting}
-              >
+              <Button variant="secondary" onClick={() => setInlineVehicleOpen(false)} disabled={inlineSubmitting}>
                 Cancel
-              </button>
-              <button
-                type="submit"
-                form="inline-vehicle-form"
-                className="btn btn-primary"
-                disabled={inlineSubmitting}
-              >
+              </Button>
+              <Button type="submit" form="inline-vehicle-form" disabled={inlineSubmitting}>
                 {inlineSubmitting ? 'Saving...' : 'Save Vehicle'}
-              </button>
+              </Button>
             </>
           }
         >
           {inlineVehicleError && (
-            <div style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px', borderRadius: '6px', fontSize: '12px', marginBottom: '12px' }}>
+            <Alert variant="destructive" className="mb-3">
               {inlineVehicleError}
-            </div>
+            </Alert>
           )}
-          <form id="inline-vehicle-form" onSubmit={handleInlineVehicleSave}>
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Registration No <span className="req">*</span></label>
-                <input
+          <form id="inline-vehicle-form" onSubmit={handleInlineVehicleSave} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label required>Registration No</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={inlineVehicleForm.registrationNo}
                   onChange={(e) => setInlineVehicleForm({ ...inlineVehicleForm, registrationNo: e.target.value.toUpperCase() })}
                   placeholder="WP CAB-1234"
@@ -1095,11 +989,10 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
                   required
                 />
               </div>
-              <div className="form-group">
-                <label className="form-label">Make <span className="req">*</span></label>
-                <input
+              <div>
+                <Label required>Make</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={inlineVehicleForm.make}
                   onChange={(e) => setInlineVehicleForm({ ...inlineVehicleForm, make: e.target.value })}
                   placeholder="Toyota"
@@ -1107,34 +1000,31 @@ export const JobCards = ({ initialSelectedJobId = null, onSelectJobId = null, pr
                 />
               </div>
             </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Model <span className="req">*</span></label>
-                <input
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label required>Model</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={inlineVehicleForm.model}
                   onChange={(e) => setInlineVehicleForm({ ...inlineVehicleForm, model: e.target.value })}
                   placeholder="Axio"
                   required
                 />
               </div>
-              <div className="form-group">
-                <label className="form-label">Year</label>
-                <input
+              <div>
+                <Label>Year</Label>
+                <Input
                   type="number"
-                  className="form-input"
                   value={inlineVehicleForm.year}
                   onChange={(e) => setInlineVehicleForm({ ...inlineVehicleForm, year: e.target.value })}
                   placeholder="2018"
                 />
               </div>
             </div>
-            <div className="form-group">
-              <label className="form-label">Current Mileage (km)</label>
-              <input
+            <div>
+              <Label>Current Mileage (km)</Label>
+              <Input
                 type="number"
-                className="form-input"
                 value={inlineVehicleForm.mileage}
                 onChange={(e) => setInlineVehicleForm({ ...inlineVehicleForm, mileage: e.target.value })}
                 placeholder="Prefills Job Card odometer"

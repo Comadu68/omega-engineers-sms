@@ -9,7 +9,12 @@ const DEFAULT_SETTINGS = {
   appointment_daily_capacity: '8',
   inventory_cost_method: 'FIFO',
   auto_backup_on_exit: 'false',
-  tax_rate_percent: '0'
+  tax_rate_percent: '0',
+  auto_backup_dir: '',
+  auto_backup_skipped: 'false',
+  auto_backup_retention: '30',
+  auto_backup_same_disk_ack: 'false',
+  idle_lock_minutes: '15'
 }
 
 const getAll = () => {

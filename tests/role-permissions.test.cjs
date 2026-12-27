@@ -21,9 +21,7 @@ async function runRolePermissionsTests() {
   console.log('======================================================================')
 
   try {
-    // -------------------------------------------------------------------------
     // TEST 1: Role-Based Module Permission Matrix (Single Source of Truth)
-    // -------------------------------------------------------------------------
     console.log('\n[Test 1] Verifying Role-Based Module Permission Matrix...')
 
     const allModules = [
@@ -118,9 +116,7 @@ async function runRolePermissionsTests() {
     assert.strictEqual(canAccessModule('hacker', 'reports'), false, 'Unknown role must be denied from reports')
     console.log('  ✓ Unauthenticated / invalid roles safely rejected')
 
-    // -------------------------------------------------------------------------
     // TEST 2: Default Landing Screen by Role
-    // -------------------------------------------------------------------------
     console.log('\n[Test 2] Verifying default landing screen routing for each role...')
 
     assert.strictEqual(getDefaultTabForRole('admin_owner'), 'dashboard')
@@ -131,9 +127,7 @@ async function runRolePermissionsTests() {
     assert.strictEqual(getDefaultTabForRole('unknown_role'), 'dashboard')
     console.log('  ✓ Default landing tabs correctly route to role-relevant modules')
 
-    // -------------------------------------------------------------------------
     // TEST 3: Synthetic Users Setup & Session State Management
-    // -------------------------------------------------------------------------
     console.log('\n[Test 3] Creating synthetic accounts and testing session lifecycle...')
 
     authService.logout()
@@ -182,9 +176,7 @@ async function runRolePermissionsTests() {
     assert.strictEqual(authService.getCurrentUser(), null, 'Logout must clear session user')
     console.log('  ✓ User accounts created and session login/logout verified')
 
-    // -------------------------------------------------------------------------
     // TEST 4: Backend Authorization Guards (requireAdminCaller & requireRole)
-    // -------------------------------------------------------------------------
     console.log('\n[Test 4] Testing backend authorization guards (requireAdminCaller & requireRole)...')
 
     // When unauthenticated (no session):
@@ -248,9 +240,7 @@ async function runRolePermissionsTests() {
 
     console.log('  ✓ Backend authorization guards reject unauthorized roles and unauthenticated callers')
 
-    // -------------------------------------------------------------------------
     // TEST 5: IPC Protected Services Simulation (Reports, Backup, Expenses)
-    // -------------------------------------------------------------------------
     console.log('\n[Test 5] Simulating IPC dispatch protection for sensitive modules...')
 
     // Simulated handler wrappers matching IPC registrations:
@@ -305,9 +295,7 @@ async function runRolePermissionsTests() {
     assert.strictEqual(simulateExpensesCreate().status, 'success')
     console.log('  ✓ Admin Owner has verified execution access on all endpoints')
 
-    // -------------------------------------------------------------------------
     // TEST 6: Navigation Items Filtering for Sidebar
-    // -------------------------------------------------------------------------
     console.log('\n[Test 6] Verifying Sidebar navigation filtering for all roles...')
 
     const NAV_ITEMS = [

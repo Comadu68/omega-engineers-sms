@@ -1,25 +1,27 @@
-const { ipcMain } = require('electron')
 const expenseService = require('../services/expenseService.cjs')
-const authService = require('../services/authService.cjs')
+const { authorize, BILLING } = require('./access.cjs')
+const { resolveIpcMain } = require('../utils/ipcAuthorize.cjs')
 
-const register = () => {
-  ipcMain.handle('expenses:list', async (_, filters) => {
-    authService.requireRole(['admin_owner', 'inventory_billing'])
+const register = (customIpcMain = null) => {
+  const ipcMain = resolveIpcMain(customIpcMain)
+
+  ipcMain.handle('expenses:list', async (event, filters) => {
+    authorize(event, BILLING)
     return expenseService.list(filters)
   })
 
-  ipcMain.handle('expenses:create', async (_, data) => {
-    authService.requireRole(['admin_owner', 'inventory_billing'])
-    return expenseService.create(data)
+  ipcMain.handle('expenses:create', async (event, data) => {
+    const caller = authorize(event, BILLING)
+    return expenseService.create({ ...(data || {}), userId: caller.id })
   })
 
-  ipcMain.handle('expenses:remove', async (_, id) => {
-    authService.requireRole(['admin_owner', 'inventory_billing'])
+  ipcMain.handle('expenses:remove', async (event, id) => {
+    authorize(event, BILLING)
     return expenseService.remove(id)
   })
 
-  ipcMain.handle('expenses:getCategories', async () => {
-    authService.requireRole(['admin_owner', 'inventory_billing'])
+  ipcMain.handle('expenses:getCategories', async (event) => {
+    authorize(event, BILLING)
     return expenseService.getCategories()
   })
 }

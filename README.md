@@ -1,210 +1,188 @@
 # Service Station Management System (SSMS)
-### Omega Engineers Service Station — Offline Desktop Application
 
-[![Academic](https://img.shields.io/badge/Course-EER4189%20Software%20Design%20in%20Group-orange.svg)](https://github.com)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(64--bit)-blue.svg?logo=windows)](https://www.microsoft.com/windows)
-[![Electron](https://img.shields.io/badge/Electron-30+-47848F.svg?logo=electron&logoColor=white)](https://www.electronjs.org/)
-[![React](https://img.shields.io/badge/React-18+-61DAFB.svg?logo=react&logoColor=black)](https://react.dev/)
-[![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-003B57.svg?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
-[![Agile](https://img.shields.io/badge/Agile-Scrum%20%7C%20Jira%20Tracked-0052CC.svg?logo=jira&logoColor=white)](https://www.atlassian.com/software/jira)
-[![Milestone](https://img.shields.io/badge/Status-Milestone%204%20(Progress%20Review)-brightgreen.svg)](https://github.com)
+Offline desktop application for Omega Engineers Service Station in Niyamgamdora, Kothmale. Built for the EER4189 Software Design in Group course.
 
----
+![Course](https://img.shields.io/badge/Course-EER4189%20Software%20Design%20in%20Group-orange.svg)
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(64--bit)-blue.svg)
+![Electron](https://img.shields.io/badge/Electron-44-47848F.svg)
+![React](https://img.shields.io/badge/React-19.2-61DAFB.svg)
+![SQLite](https://img.shields.io/badge/SQLite-SQLCipher-003B57.svg)
 
-## 📖 Executive Summary & Background
+## Overview
 
-**Omega Engineers Service Station**, located in Niyamgamdora, Kothmale, provides routine vehicle servicing, mechanical repairs, electrical fault diagnoses, and spare-parts sales. Historically, the business relied entirely on paper-based registers, manual job cards, handwritten customer receipts, and physical stock books. This resulted in misplaced documents, untracked parts inventory, calculation discrepancies in customer bills, and operational bottlenecks whenever the Owner was off-site.
+Omega Engineers Service Station previously tracked vehicle servicing, repairs, spare-parts sales, and customer billing on paper registers. Paper books caused misplaced job cards, untracked stock balances, manual billing errors, and delays whenever the owner was away from the workshop.
 
-This project delivers a **secure, offline, standalone desktop application** specifically engineered to digitize the end-to-end service station workflow. Operating locally on a Windows workstation without requiring continuous internet connectivity, the application guarantees uninterrupted operations during rural network outages with zero recurring cloud subscription overheads.
+This application replaces those registers with a local Windows desktop system. It runs without an internet connection, stores all data on the workshop machine in an encrypted SQLite database, and prints A4 invoices, 80mm thermal receipts, and windshield service reminder stickers directly through the OS print dialog.
 
----
+## Objectives
 
-## 🎯 Key Project Objectives
+1. Track the full job lifecycle from customer intake and appointment booking through technician assignment, task progress, parts issuance, and billing.
+2. Separate staff duties with role-based access control (RBAC), PBKDF2 salted password hashing, idle screen locking, and step-up authentication for sensitive actions.
+3. Control spare parts through batch receiving, FIFO cost deduction on job issuance, negative-stock blocking, and low-stock threshold alerts.
+4. Calculate itemized invoices (labor plus issued parts minus discounts) with partial payment tracking and dual-format printing.
+5. Produce offline financial summaries, CSV exports, printable reports, and encrypted local and USB backups.
 
-1. **Digital Job Card Pipeline:** Digitize the complete customer lifecycle from intake and appointment booking to bay allocation, mechanic task tracking, and job closure.
-2. **Multi-User Security & Delegation:** Provide granular Role-Based Access Control (RBAC) with salted cryptographic hashing, enabling authorized staff to perform daily duties while the Owner retains full administrative oversight.
-3. **Automated Inventory Control:** Maintain real-time stock balances through atomic deduction upon spare-part job issuance, with automated low-stock threshold alerts.
-4. **Accurate Invoicing & Dual Printing:** Compute accurate bills combining labor, parts, discounts, and partial payments, supporting direct printing of standard A4 invoices and 80mm POS thermal receipts with detachable service reminder stickers.
-5. **Business Intelligence & Offline Continuity:** Generate offline daily cash reconciliation, technician progress tracking, financial summaries, and scheduled encrypted local database backups.
+## Modules
 
----
+### User management and security
+- Four roles: `admin_owner`, `receptionist_service_advisor`, `mechanic`, and `inventory_billing`.
+- PBKDF2 salted password hashing and login throttling after failed attempts.
+- First-run owner setup wizard that generates an offline recovery key.
+- Main-process `webContents` session tracking with role checks on IPC handlers.
+- Hash-chained security and action audit log, idle screen lock, and admin step-up verification.
 
-## 🌟 Core System Modules
+### Job cards and workshop operations
+- Customer directory with Sri Lankan phone normalization and duplicate-phone warnings (allowing explicit override for shared family or fleet numbers).
+- Sinhala and English name support during customer intake and search.
+- Monthly appointment calendar with bay capacity limits and double-booking prevention.
+- Sequential job cards (`JC-xxxx`) tracking vehicle mileage, reported defects, assigned mechanic, tasks, and status transitions (`pending`, `in_progress`, `completed`, `cancelled`).
+- Automatic FIFO stock restoration when a job card is cancelled.
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                 SERVICE STATION MANAGEMENT SYSTEM (SSMS)                    │
-├─────────────────┬─────────────────┬─────────────────┬───────────────────────┤
-│ 🔐 USER MGMT    │ 📋 JOB CARDS    │ 📦 INVENTORY    │ 🧾 BILLING & PRINTS   │
-├─────────────────┼─────────────────┼─────────────────┼───────────────────────┤
-│ • PBKDF2 Hashing│ • Customer/Car  │ • Item Catalog  │ • Auto Bill Math      │
-│ • RBAC Policies │ • Bay Scheduling│ • Stock Deduct  │ • Installments / Dues │
-│ • First-time PW │ • Mechanic Track│ • Danger Alert  │ • A4 & POS Thermal    │
-│ • Audit Logs    │ • Status Badges │ • Supplier Logs │ • Reminder Sticker    │
-└─────────────────┴─────────────────┴─────────────────┴───────────────────────┘
-                                       │
-                    📊 REPORTING & LOCAL BACKUP ENGINE
-             (KPI Dashboard | PDF/Excel Export | SQLite Backup)
-```
+### Inventory and suppliers
+- Categorized parts catalog with SKU, buying cost per batch, retail price, and minimum reorder levels.
+- Supplier directory and purchase batch (GRN) history.
+- FIFO deduction across purchase batches when parts are issued to a job card, blocking negative stock.
+- Low-stock danger list highlighting items at or below their reorder minimum.
 
-### 1. User Management Module
-- Multi-user authentication supporting Owner/Admin, Supervisor, Staff/Receptionist, and Billing roles.
-- Industry-standard **PBKDF2 salted password hashing** and session locking after consecutive failed attempts.
-- First-time login mandatory password reset and role-based interface gating.
+### Billing, invoicing, and printing
+- Invoice calculation from labor charges, FIFO-priced parts, and discounts.
+- Full, partial, and split-tender payment recording (cash, card, bank transfer) with outstanding due tracking.
+- A4 official invoice layout and 80mm POS thermal receipt layout.
+- Detachable windshield service reminder sticker showing vehicle registration, next due date, and target mileage.
 
-### 2. Job Card & Workshop Operations Module
-- Customer directory with duplicate telephone number validation.
-- Appointment scheduling calendar with **double-booking prevention** for mechanic bays.
-- Sequential digital job card generation (`JC-xxxx`) tracking vehicle mileage, reported defects, and assigned technician.
-- Real-time repair status updates (`Pending` ➔ `In Progress` ➔ `Completed`).
+### Reports and backups
+- Daily summary showing service revenue, parts revenue, FIFO parts COGS, gross profit, operating expenses, and net profit.
+- Job card, sales, inventory valuation, and mechanic performance reports.
+- CSV export and print/PDF output.
+- Encrypted `.obak` backup creation (manual, 24-hour scheduled auto-backup, and weekly external USB backup) with disk inspection and cross-PC recovery key support.
 
-### 3. Inventory & Spare Parts Control Module
-- Categorized stock records with SKU, cost price, retail price, and minimum reorder thresholds.
-- Supplier invoice entry updating on-hand stock quantities atomically.
-- Real-time stock deduction on part issuance to active job cards, strictly blocking negative inventory.
-- Automated **Stock Danger List** highlighting items requiring replenishment.
+## Architecture and stack
 
-### 4. Billing, Invoicing & Dual Printing Module
-- Auto-calculation engine: `(Labour Charges + Issued Parts) - Discounts = Final Total`.
-- Payment recording supporting full settlements, card/cash splits, and installment payment tracking with overdue balances.
-- **Dual Printing Engine:** Standard A4 invoices and 80mm POS thermal receipts.
-- **Detachable Service Reminder Sticker:** Formatted sticker containing vehicle registration, next service due date, and target mileage for windshield placement.
+The app uses Electron's multi-process IPC architecture. The React renderer never imports `fs`, `path`, or SQLite directly; it calls named methods exposed on `window.omega` by the preload script.
 
-### 5. Report Management & Data Security Module
-- Daily income, job volume, parts consumption, and technician productivity KPI metrics.
-- Export capabilities to standalone PDF and Excel sheets.
-- Local encrypted SQLite database backups for disaster recovery.
-
----
-
-## 🏗️ Technical Architecture & Stack
-
-The application employs an **Electron multi-process IPC architecture**, isolating UI presentation from privileged native operating system and database operations.
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    REACT RENDERER PROCESS                   │
-│          (React 18 + Vite + Tailwind/CSS Design Tokens)     │
-└──────────────────────────────┬──────────────────────────────┘
-                               │
-                Context Isolation & Preload IPC
-                               │
-┌──────────────────────────────▼──────────────────────────────┐
-│                    ELECTRON MAIN PROCESS                    │
-│            (Node.js CommonJS + PBKDF2 Cryptography)         │
-└──────────────────────────────┬──────────────────────────────┘
-                               │
-                 Synchronous / WAL Mode Driver
-                               │
-┌──────────────────────────────▼──────────────────────────────┐
-│                    EMBEDDED SQLITE DATABASE                 │
-│               (better-sqlite3 + Foreign Keys)               │
-└─────────────────────────────────────────────────────────────┘
+```text
+React Renderer (React 19, Vite 8, Tailwind CSS v4, Radix UI)
+        |
+Context Isolation & Preload Bridge (window.omega)
+        |
+Electron Main Process (Node.js CommonJS, IPC auth guards, PBKDF2)
+        |
+Embedded SQLite (better-sqlite3-multiple-ciphers, WAL, foreign keys)
 ```
 
-| Component | Technology | Rationale |
+| Layer | Technology | Purpose |
 | :--- | :--- | :--- |
-| **Desktop Shell** | **Electron.js** | Provides cross-platform desktop integration and direct access to native OS printing. |
-| **User Interface** | **React.js + Vite** | High-performance Single Page Application (SPA) with responsive state management. |
-| **Local Database** | **SQLite (`better-sqlite3`)** | Zero-configuration serverless embedded database with WAL mode and ACID transaction safety. |
-| **Security** | **Node.js Crypto (PBKDF2)** | Cryptographically secure salted password hashing to protect authentication credentials. |
-| **Installer** | **Electron Builder + NSIS** | Generates a standalone, one-click Windows 64-bit setup executable (`.exe`). |
+| Desktop shell | Electron 44 | Window lifecycle, IPC isolation, native OS printing |
+| UI | React 19.2, Vite 8, Tailwind CSS v4 | Single-page desktop interface and `@media print` layouts |
+| UI primitives | Radix UI, Lucide icons, Sonner | Accessible dialogs, selects, tooltips, icons, and toasts |
+| Database | SQLite (`better-sqlite3-multiple-ciphers`) | Local encrypted persistence with WAL mode and ACID transactions |
+| Security | Node.js `crypto` (PBKDF2, SHA-256) | Salted password hashing, `.obak` encryption, and audit hash chain |
+| Packaging | `electron-builder` (NSIS) | Windows 64-bit setup executable |
 
----
+## Commercial comparison
 
-## ⚖️ Commercial System Comparison
-
-| Feature / Criteria | Shopmonkey (Cloud) | Tekmetric (Cloud) | AutoFluent (Client-Server) | **Omega SSMS (Proposed)** |
+| Criteria | Shopmonkey | Tekmetric | AutoFluent | Omega SSMS |
 | :--- | :---: | :---: | :---: | :---: |
-| **Architecture** | Cloud SaaS | Cloud SaaS | Multi-Tier Server | **Offline Standalone Desktop** |
-| **Internet Dependency** | 100% Continuous | 100% Continuous | Local Network / WAN | **Zero (100% Offline)** |
-| **Subscription Fees** | High Monthly ($$$) | High Monthly ($$$) | High License Fee | **Zero Recurring Costs** |
-| **Local Data Ownership** | Cloud Storage | Cloud Storage | Local Server | **100% On-Premise SQLite** |
-| **Reminder Sticker Print** | Generic Add-on | Separate Add-on | Add-on module | **Built-in Detachable Format** |
+| Architecture | Cloud SaaS | Cloud SaaS | Client-Server | Offline standalone desktop |
+| Internet required | Yes | Yes | Local network / WAN | No |
+| Recurring fees | Monthly subscription | Monthly subscription | License fee | None |
+| Data location | Cloud | Cloud | Local server | Local encrypted SQLite |
+| Reminder sticker | Add-on | Add-on | Add-on | Built-in |
 
----
+## Project structure
 
-## 📂 Project Structure
-
-```
+```text
 omega-engineers-sms/
-├── assets/                  # Application icons, branding & static images
-├── designs/                 # UI/UX Wireframes, design tokens & visual specifications
-├── docs/                    # Architectural notes, SRS extracts & academic guidelines
-├── source/                  # Original project proposal documentation
+├── assets/                   # Icons, logos, and branding images
+├── designs/                  # Wireframes, navigation specs, and design notes
+├── docs/                     # Project documentation
+│   ├── contributions/        # Individual JIRA/SCRUM contribution records
+│   ├── diagrams/             # Editable Draw.io architecture and UML diagrams
+│   └── presentation/         # Final slide decks (PPTX/PDF), generator, and assets
+├── scripts/                  # Dev bridge, sample data seed, test runner, package verifier
+├── source/                   # Original proposal PDF and initial HTML wireframes
 ├── src/
-│   ├── main/                # Electron Main Process (IPC handlers, database bridge)
-│   │   ├── db.cjs           # SQLite database schema, connections & transactions
-│   │   ├── auth.cjs         # PBKDF2 authentication & crypto handlers
-│   │   ├── print.cjs        # A4 & POS thermal print handlers
-│   │   └── main.cjs         # Electron application lifecycle & window controller
-│   ├── preload/             # Context-isolated IPC preload bridge
-│   │   └── preload.cjs
-│   └── renderer/            # React Frontend Application
-│       ├── components/      # Reusable UI components (Modals, Tables, Forms, Badges)
-│       ├── pages/           # Module Views (Dashboard, JobCards, Inventory, Billing, Reports)
-│       ├── styles/          # Custom CSS design tokens & @media print stylesheets
-│       ├── App.jsx          # Root routing and role-based view switching
-│       └── main.jsx         # React application entry point
-├── tests/                   # Automated unit & integration tests
-├── electron-builder.yml     # NSIS installer packaging configuration
-├── package.json             # Project dependencies & npm build scripts
-├── vite.config.js           # Vite build & bundle configuration
-└── README.md                # Project documentation
+│   ├── database/             # SQLite connection, schema.sql, seed.sql
+│   ├── main/
+│   │   ├── ipc/              # Domain IPC handlers and role authorization guards
+│   │   ├── services/         # Domain business logic (auth, jobs, FIFO, billing, backups)
+│   │   ├── utils/            # Coercion, phone validation, audit chain, logging
+│   │   └── main.cjs          # Electron entry point
+│   ├── preload/preload.cjs   # Context-isolated window.omega bridge
+│   ├── renderer/
+│   │   ├── components/       # Shared modals, sidebar, topbar, confirmation provider
+│   │   │   └── ui/           # Adapted Radix UI / shadcn-style primitives (.jsx)
+│   │   ├── lib/utils.js      # cn() class-merging helper
+│   │   ├── pages/            # 15 role-gated screens and print view
+│   │   ├── styles/           # Tailwind theme tokens (index.css) and print rules (print.css)
+│   │   ├── utils/            # UI permissions and customer validation
+│   │   ├── App.jsx           # Root shell and role-based routing
+│   │   └── main.jsx          # Renderer entry point
+│   └── shared/permissions.cjs# Shared role and module permission definitions
+├── tests/                    # Automated unit, security, and integration test suites
+├── electron-builder.yml      # Windows NSIS build config
+├── package.json              # Scripts and dependencies
+├── THIRD_PARTY_NOTICES.md    # Open-source dependency attribution
+└── vite.config.js            # Vite build configuration
 ```
 
----
-
-## 🚀 Getting Started & Setup
+## Getting started
 
 ### Prerequisites
-- **Operating System:** Windows 10 or Windows 11 (64-bit)
-- **Node.js:** v18.x or v20.x (LTS recommended)
-- **npm:** v9.x or higher
+- Windows 10 or Windows 11 (64-bit)
+- Node.js 18+ or 20+ (LTS recommended)
+- npm 9+
 
-### 1. Installation
-Clone the repository and install the project dependencies:
+### Install
 ```bash
-git clone https://github.com/YourUsername/omega-engineers-sms.git
+git clone https://github.com/Comadu68/omega-engineers-sms.git
 cd omega-engineers-sms
 npm install
 ```
 
-### 2. Running in Development Mode
-Launch both the Vite development server and the Electron desktop window concurrently:
+### Run in development
 ```bash
 npm run dev
 ```
 
-### 3. Running Automated Tests
-Run the integration and database schema test suite:
+### Run tests
+Run the core integration suite:
 ```bash
 npm test
 ```
 
-### 4. Compiling the Production Windows Installer
-To package the standalone Windows executable (`Omega Engineers Service Station Setup.exe`):
+Run all 12 automated test suites:
+```bash
+npm run test:all
+```
+
+### Build and package
+Build the renderer bundle:
+```bash
+npm run build
+```
+
+Package and verify the Windows NSIS installer:
 ```bash
 npm run dist
 ```
-The compiled installer will be generated in the `dist/` directory.
 
----
+## Milestones
 
-## 📅 Project Roadmap & Academic Milestones
-
-| Milestone ID | Date | Deliverable | Status |
+| Milestone | Date | Deliverable | Status |
 | :---: | :---: | :--- | :---: |
-| **M01** | 25 June 2026 | Client Requirement Gathering at Omega Engineers | ✅ Completed |
-| **M02** | 30 June 2026 | Proposed Project Presentation Slides Submission | ✅ Completed |
-| **M03** | 30 August 2026 | Revised Project Proposal & Standalone SRS Submission | ✅ Completed |
-| **M04** | 10 October 2026 | Progress Review Presentation & Interim Prototype Demo | 🚀 **In Progress (Sprint 1 Active)** |
-| **M05** | 20 October 2026 | Full Core Module Implementation (Job Card & Billing) | ⏳ Scheduled |
-| **M06** | 15 November 2026 | Hardware Printer Testing (POS/A4) & Client Pilot Run | ⏳ Scheduled |
-| **M07** | 01 December 2026 | Final Project Demonstration, Installer & Report | ⏳ Scheduled |
+| M01 | 25 June 2026 | Client requirement gathering at Omega Engineers | Completed |
+| M02 | 30 June 2026 | Proposed project presentation slides | Completed |
+| M03 | 30 August 2026 | Revised project proposal and SRS | Completed |
+| M04 | 20 September 2026 | UI prototyping, database schema, and core modules | Completed |
+| M05 | 10 October 2026 | Progress review presentation and interim demo | Completed |
+| M06 | 07 December 2026 | Integration and QA testing, NSIS installer, and final report | Completed |
+| M07 | 08 December 2026 | Final presentation and live offline demonstration | Completed |
 
----
+## Third-party libraries and attribution
 
-## 📄 License & Intellectual Property
+Open-source packages and UI primitive patterns used by this project (including Radix UI, shadcn/ui component patterns adapted into `src/renderer/components/ui/`, Lucide icons, Sonner, Tailwind CSS, Electron, React, Vite, and `better-sqlite3-multiple-ciphers`) are credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-This project is developed solely for academic evaluation under the **EER4189 Software Design in Group** curriculum and for operational deployment at **Omega Engineers Service Station**. All rights reserved.
+## License
+
+Developed for academic evaluation under the EER4189 Software Design in Group curriculum and operational use at Omega Engineers Service Station. All rights reserved.

@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('omega', {
     login: (credentials) => ipcRenderer.invoke('auth:login', credentials),
     logout: () => ipcRenderer.invoke('auth:logout'),
     getCurrentUser: () => ipcRenderer.invoke('auth:getCurrentUser'),
+    lockSession: () => ipcRenderer.invoke('auth:lockSession'),
+    unlockSession: (password) => ipcRenderer.invoke('auth:unlockSession', { password }),
     getUsers: () => ipcRenderer.invoke('auth:getUsers'),
     createUser: (payload) => ipcRenderer.invoke('auth:createUser', payload),
     updateUser: (id, data) => ipcRenderer.invoke('auth:updateUser', { id, data }),
@@ -23,7 +25,9 @@ contextBridge.exposeInMainWorld('omega', {
         typeof id === 'object' && id !== null
           ? id
           : { id, newPassword, currentPassword }
-      )
+      ),
+    resetPasswordWithRecoveryKey: (payload) =>
+      ipcRenderer.invoke('auth:resetPasswordWithRecoveryKey', payload)
   },
   customers: {
     list: (filters) => ipcRenderer.invoke('customers:list', filters),
@@ -105,11 +109,33 @@ contextBridge.exposeInMainWorld('omega', {
     mechanicPerformance: (filters) => ipcRenderer.invoke('reports:mechanicPerformance', filters)
   },
   backup: {
+    getStatus: () => ipcRenderer.invoke('backup:getStatus'),
+    getAlerts: () => ipcRenderer.invoke('backup:getAlerts'),
+    inspectPath: (dirPath) => ipcRenderer.invoke('backup:inspectPath', dirPath),
+    listExternalDrives: () => ipcRenderer.invoke('backup:listExternalDrives'),
+    selectFolder: () => ipcRenderer.invoke('backup:selectFolder'),
+    setAutoConfig: (payload) => ipcRenderer.invoke('backup:setAutoConfig', payload),
+    skipAutoSetup: () => ipcRenderer.invoke('backup:skipAutoSetup'),
     create: () => ipcRenderer.invoke('backup:create'),
+    createExternal: (payload) => ipcRenderer.invoke('backup:createExternal', payload),
     list: () => ipcRenderer.invoke('backup:list'),
-    restore: (filePath) => ipcRenderer.invoke('backup:restore', filePath),
+    restore: (payload) => ipcRenderer.invoke('backup:restore', payload),
     openFolder: () => ipcRenderer.invoke('backup:openFolder'),
-    selectFile: () => ipcRenderer.invoke('backup:selectFile')
+    selectFile: () => ipcRenderer.invoke('backup:selectFile'),
+    onAlertsUpdated: (callback) => {
+      if (typeof callback !== 'function') return () => {}
+      const listener = () => callback()
+      ipcRenderer.on('backup:alertsUpdated', listener)
+      return () => ipcRenderer.removeListener('backup:alertsUpdated', listener)
+    }
+  },
+  security: {
+    getStatus: () => ipcRenderer.invoke('security:getStatus'),
+    getInitialRecoveryKey: () => ipcRenderer.invoke('security:getInitialRecoveryKey'),
+    revealRecoveryKey: (adminPassword) => ipcRenderer.invoke('security:revealRecoveryKey', { adminPassword }),
+    acknowledgeRecoveryKey: () => ipcRenderer.invoke('security:acknowledgeRecoveryKey'),
+    verifyAuditLog: () => ipcRenderer.invoke('security:verifyAuditLog'),
+    finishFirstRunSetup: () => ipcRenderer.invoke('security:finishFirstRunSetup')
   },
   settings: {
     getAll: () => ipcRenderer.invoke('settings:getAll'),

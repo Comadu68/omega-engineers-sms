@@ -192,9 +192,7 @@ async function runTests() {
       initialBatch: { qty: 10, unitCost: 25000 }
     })
 
-    // -----------------------------------------------------------------------
     // Test 1: Invoicing a pending job throws 'Complete the Job Card'
-    // -----------------------------------------------------------------------
     console.log('\n[Test 1] Rejecting invoice generation for pending / incomplete jobs...')
     const job1 = jobService.create({
       customerId: customer.id,
@@ -225,9 +223,7 @@ async function runTests() {
     )
     console.log('✓ Test 1 Passed')
 
-    // -----------------------------------------------------------------------
     // Test 2: Completed job excludes cancelled tasks & stays completed
-    // -----------------------------------------------------------------------
     console.log('\n[Test 2] Completed job excludes cancelled tasks and writes generate_invoice audit...')
     jobService.updateStatus(job1.id, 'completed')
     const inv1 = invoiceService.generateFromJob(job1.id, { discount: 0, userId: admin.id })
@@ -249,9 +245,7 @@ async function runTests() {
     assert.strictEqual(genAudit.user_id, admin.id)
     console.log('✓ Test 2 Passed')
 
-    // -----------------------------------------------------------------------
     // Test 3: Partial payment, overpayment block, exact final payment, coercion
-    // -----------------------------------------------------------------------
     console.log('\n[Test 3] Testing installment payments, overpayment block, and string coercion...')
     assert.throws(
       () => paymentService.record({ invoiceId: inv1.id, amount: '500abc', userId: billingUser.id }),
@@ -296,9 +290,7 @@ async function runTests() {
     assert.strictEqual(payAuditCount, 2, 'Two record_payment audit rows should exist')
     console.log('✓ Test 3 Passed')
 
-    // -----------------------------------------------------------------------
     // Test 4 & Test 5: Void validation, audit row, and blocking pay on void
-    // -----------------------------------------------------------------------
     console.log('\n[Test 4 & 5] Testing invoice void rules, audit logging, and void payment block...')
     assert.strictEqual(invoiceService.cancel, undefined, 'Legacy cancel() must be removed from invoiceService')
 
@@ -345,9 +337,7 @@ async function runTests() {
     )
     console.log('✓ Test 4 & 5 Passed')
 
-    // -----------------------------------------------------------------------
     // Test 6: IPC-level guards and server-side caller.id attribution
-    // -----------------------------------------------------------------------
     console.log('\n[Test 6] Testing IPC-level session & role guards across owned modules...')
     const ipcEnv = createMockIpcEnvironment()
 

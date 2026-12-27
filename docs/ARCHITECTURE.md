@@ -18,6 +18,7 @@ Electron Desktop Application
 │   ├── Job Cards
 │   ├── Appointments
 │   ├── Inventory
+│   ├── Suppliers
 │   ├── Mechanics
 │   ├── Customers
 │   ├── Invoices

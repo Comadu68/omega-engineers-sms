@@ -1,63 +1,62 @@
-const { ipcMain } = require('electron')
 const inventoryService = require('../services/inventoryService.cjs')
-const authService = require('../services/authService.cjs')
+const { authorize, ALL, BILLING } = require('./access.cjs')
+const { resolveIpcMain } = require('../utils/ipcAuthorize.cjs')
 
-const READ_ROLES = ['admin_owner', 'inventory_billing', 'mechanic', 'receptionist_service_advisor']
-const WRITE_ROLES = ['admin_owner', 'inventory_billing']
+const register = (customIpcMain = null) => {
+  const ipcMain = resolveIpcMain(customIpcMain)
 
-const register = () => {
-  ipcMain.handle('inventory:list', async (_, filters) => {
-    authService.requireRole(READ_ROLES)
+  ipcMain.handle('inventory:list', async (event, filters) => {
+    authorize(event, ALL)
     return inventoryService.list(filters)
   })
 
-  ipcMain.handle('inventory:get', async (_, id) => {
-    authService.requireRole(READ_ROLES)
+  ipcMain.handle('inventory:get', async (event, id) => {
+    authorize(event, ALL)
     return inventoryService.get(id)
   })
 
-  ipcMain.handle('inventory:createItem', async (_, data) => {
-    authService.requireRole(WRITE_ROLES)
+  ipcMain.handle('inventory:createItem', async (event, data) => {
+    authorize(event, BILLING)
     return inventoryService.createItem(data)
   })
 
-  ipcMain.handle('inventory:updateItem', async (_, { id, data }) => {
-    authService.requireRole(WRITE_ROLES)
+  ipcMain.handle('inventory:updateItem', async (event, { id, data } = {}) => {
+    authorize(event, BILLING)
     return inventoryService.updateItem(id, data)
   })
 
-  ipcMain.handle('inventory:receiveBatch', async (_, data) => {
-    authService.requireRole(WRITE_ROLES)
+  ipcMain.handle('inventory:receiveBatch', async (event, data) => {
+    authorize(event, BILLING)
     return inventoryService.receiveBatch(data)
   })
 
-  ipcMain.handle('inventory:getSummary', async () => {
-    authService.requireRole(READ_ROLES)
+  ipcMain.handle('inventory:getSummary', async (event) => {
+    authorize(event, ALL)
     return inventoryService.getSummary()
   })
 
-  ipcMain.handle('inventory:getSuppliers', async (_, options) => {
-    authService.requireRole(READ_ROLES)
+  ipcMain.handle('inventory:getSuppliers', async (event, options) => {
+    authorize(event, ALL)
     return inventoryService.getSuppliers(options)
   })
 
-  ipcMain.handle('inventory:createSupplier', async (_, data) => {
-    authService.requireRole(WRITE_ROLES)
+  ipcMain.handle('inventory:createSupplier', async (event, data) => {
+    authorize(event, BILLING)
     return inventoryService.createSupplier(data)
   })
 
-  ipcMain.handle('inventory:updateSupplier', async (_, { id, data }) => {
-    authService.requireRole(WRITE_ROLES)
+  ipcMain.handle('inventory:updateSupplier', async (event, { id, data } = {}) => {
+    authorize(event, BILLING)
     return inventoryService.updateSupplier(id, data)
   })
 
-  ipcMain.handle('inventory:deactivateSupplier', async (_, { id, isActive }) => {
-    authService.requireRole(WRITE_ROLES)
+  ipcMain.handle('inventory:deactivateSupplier', async (event, { id, isActive } = {}) => {
+    authorize(event, BILLING)
     return inventoryService.deactivateSupplier(id, isActive)
   })
 
-  ipcMain.handle('inventory:getPurchaseBatches', async (_, filters) => {
-    authService.requireRole(READ_ROLES)
+  ipcMain.handle('inventory:getPurchaseBatches', async (event, filters) => {
+    authorize(event, ALL)
     return inventoryService.getPurchaseBatches(filters)
   })
 }

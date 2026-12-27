@@ -7,8 +7,20 @@ import {
   Plus
 } from 'lucide-react'
 import { Badge } from '../components/Badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle, KpiCard } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@/components/ui/table'
+import { cn } from '@/lib/utils'
 
-export const Dashboard = ({ onNavigate, onOpenNewJob, onOpenNewAppointment }) => {
+export const Dashboard = ({ onNavigate, onOpenNewJob }) => {
   const [loading, setLoading] = useState(true)
   const [stats, setStats] = useState({
     todayJobs: 0,
@@ -28,8 +40,7 @@ export const Dashboard = ({ onNavigate, onOpenNewJob, onOpenNewAppointment }) =>
       setLoading(true)
       const todayStr = new Date().toISOString().slice(0, 10)
 
-      // Fetch all required data concurrently via IPC
-      const [allJobs, appts, inventorySummary, allItems, allMechanics] = await Promise.all([
+      const [allJobs, appts, , allItems, allMechanics] = await Promise.all([
         window.omega.jobs.list(),
         window.omega.appointments.list({ startDate: todayStr }),
         window.omega.inventory.getSummary(),
@@ -69,302 +80,277 @@ export const Dashboard = ({ onNavigate, onOpenNewJob, onOpenNewAppointment }) =>
     loadDashboardData()
   }, [])
 
+  const renderStatVal = (v) => (loading ? <Skeleton className="h-7 w-12" /> : v)
+
   return (
-    <div className="content-scrollable">
+    <div className="flex-1 overflow-y-auto px-8 pt-6 pb-10">
       {/* KPI Cards Row */}
-      <div className="kpi-grid">
-        <div className="kpi-card" style={{ '--accent-color': 'var(--primary)' }}>
-          <div className="kpi-label">Today's Jobs</div>
-          <div className="kpi-value">{loading ? '...' : stats.todayJobs}</div>
-          <div className="kpi-subtext">Opened today</div>
-        </div>
-
-        <div className="kpi-card" style={{ '--accent-color': 'var(--warning)' }}>
-          <div className="kpi-label">Pending Jobs</div>
-          <div className="kpi-value">{loading ? '...' : stats.pendingJobs}</div>
-          <div className="kpi-subtext">Awaiting service</div>
-        </div>
-
-        <div className="kpi-card" style={{ '--accent-color': 'var(--info)' }}>
-          <div className="kpi-label">In Progress</div>
-          <div className="kpi-value">{loading ? '...' : stats.inProgressJobs}</div>
-          <div className="kpi-subtext">Currently on lift/bay</div>
-        </div>
-
-        <div className="kpi-card" style={{ '--accent-color': 'var(--success)' }}>
-          <div className="kpi-label">Completed Today</div>
-          <div className="kpi-value">{loading ? '...' : stats.completedToday}</div>
-          <div className="kpi-subtext">Ready / invoiced</div>
-        </div>
-
-        <div className="kpi-card" style={{ '--accent-color': '#8B5CF6' }}>
-          <div className="kpi-label">Upcoming Bookings</div>
-          <div className="kpi-value">{loading ? '...' : stats.upcomingAppointments}</div>
-          <div className="kpi-subtext">Scheduled appointments</div>
-        </div>
-
-        <div className="kpi-card" style={{ '--accent-color': 'var(--danger)' }}>
-          <div className="kpi-label">Cancelled Jobs</div>
-          <div className="kpi-value">{loading ? '...' : stats.cancelledJobs}</div>
-          <div className="kpi-subtext">All time cancelled</div>
-        </div>
+      <div className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-4">
+        <KpiCard
+          label="Today's Jobs"
+          value={renderStatVal(stats.todayJobs)}
+          subtext="Opened today"
+          accent="primary"
+        />
+        <KpiCard
+          label="Pending Jobs"
+          value={renderStatVal(stats.pendingJobs)}
+          subtext="Awaiting service"
+          accent="warning"
+        />
+        <KpiCard
+          label="In Progress"
+          value={renderStatVal(stats.inProgressJobs)}
+          subtext="Currently on lift/bay"
+          accent="info"
+        />
+        <KpiCard
+          label="Completed Today"
+          value={renderStatVal(stats.completedToday)}
+          subtext="Ready / invoiced"
+          accent="success"
+        />
+        <KpiCard
+          label="Upcoming Bookings"
+          value={renderStatVal(stats.upcomingAppointments)}
+          subtext="Scheduled appointments"
+          accent="purple"
+        />
+        <KpiCard
+          label="Cancelled Jobs"
+          value={renderStatVal(stats.cancelledJobs)}
+          subtext="All time cancelled"
+          accent="danger"
+        />
       </div>
 
-      {/* Main Grid: Left side Recent Jobs & Low Stock, Right side Today Schedule & Mechanics */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '20px' }}>
+      {/* Main Grid */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr]">
         {/* Left Column */}
-        <div>
+        <div className="space-y-5">
           {/* Recent Job Cards */}
-          <div className="card">
-            <div className="card-header">
-              <h3 className="card-title">Recent Job Cards</h3>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                onClick={() => onNavigate('jobcards')}
-              >
+          <Card>
+            <CardHeader>
+              <CardTitle>Recent Job Cards</CardTitle>
+              <Button size="sm" variant="secondary" onClick={() => onNavigate('jobcards')}>
                 <span>View All</span>
                 <ArrowRight size={13} />
-              </button>
-            </div>
-            {recentJobs.length === 0 ? (
-              <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '13px', padding: '10px 0' }}>
-                No active job cards found. Click "+ New Job Card" to create one.
-              </p>
-            ) : (
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Job ID</th>
-                    <th>Customer & Vehicle</th>
-                    <th>Mechanic</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentJobs.map((j) => (
-                    <tr key={j.id}>
-                      <td style={{ fontWeight: 700 }}>{j.jobNo}</td>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{j.customerName}</div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                          {j.registrationNo} • {j.vehicleModel}
-                        </div>
-                      </td>
-                      <td>{j.mechanicName || <span style={{ color: 'var(--text-light)' }}>Unassigned</span>}</td>
-                      <td><Badge status={j.status} /></td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => onNavigate('jobcards', { selectedJobId: j.id })}
-                        >
-                          Open
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+              </Button>
+            </CardHeader>
+            <CardContent className="p-0">
+              {recentJobs.length === 0 ? (
+                <p className="m-0 px-5 py-6 text-[13px] text-muted-foreground">
+                  No active job cards found. Click &quot;+ New Job Card&quot; to create one.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Job ID</TableHead>
+                        <TableHead>Customer &amp; Vehicle</TableHead>
+                        <TableHead>Mechanic</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Action</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {recentJobs.map((j) => (
+                        <TableRow key={j.id}>
+                          <TableCell className="font-bold">{j.jobNo}</TableCell>
+                          <TableCell>
+                            <div className="font-semibold">{j.customerName}</div>
+                            <div className="text-[11px] text-muted-foreground">
+                              {j.registrationNo} • {j.vehicleModel}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            {j.mechanicName || <span className="text-text-light">Unassigned</span>}
+                          </TableCell>
+                          <TableCell>
+                            <Badge status={j.status} />
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => onNavigate('jobcards', { selectedJobId: j.id })}
+                            >
+                              Open
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {/* Low Stock Alerts */}
-          <div className="card">
-            <div className="card-header">
-              <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <AlertTriangle size={16} color="var(--warning)" />
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <AlertTriangle size={16} className="text-warning" />
                 <span>Low-Stock Inventory Alerts</span>
-              </h3>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                onClick={() => onNavigate('inventory')}
-              >
+              </CardTitle>
+              <Button size="sm" variant="secondary" onClick={() => onNavigate('inventory')}>
                 <span>Manage Stock</span>
                 <ArrowRight size={13} />
-              </button>
-            </div>
-            {lowStockItems.length === 0 ? (
-              <p style={{ margin: 0, color: 'var(--success)', fontSize: '13px', padding: '10px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <CheckCircle2 size={15} color="var(--success)" />
-                <span>All inventory items are adequately stocked above reorder thresholds.</span>
-              </p>
-            ) : (
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Part / Item</th>
-                    <th>SKU</th>
-                    <th>In Stock</th>
-                    <th>Min Level</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lowStockItems.map((item) => (
-                    <tr key={item.id}>
-                      <td style={{ fontWeight: 600 }}>{item.name}</td>
-                      <td style={{ color: 'var(--text-muted)' }}>{item.sku}</td>
-                      <td style={{ color: 'var(--danger)', fontWeight: 700 }}>
-                        {item.totalStock} units
-                      </td>
-                      <td>{item.minimumStockLevel} units</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                          onClick={() => onNavigate('inventory', { receiveItem: item })}
-                        >
-                          <Plus size={13} />
-                          <span>Receive Batch</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+              </Button>
+            </CardHeader>
+            <CardContent className="p-0">
+              {lowStockItems.length === 0 ? (
+                <p className="m-0 flex items-center gap-1.5 px-5 py-6 text-[13px] text-success">
+                  <CheckCircle2 size={15} className="text-success" />
+                  <span>All inventory items are adequately stocked above reorder thresholds.</span>
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Part / Item</TableHead>
+                        <TableHead>SKU</TableHead>
+                        <TableHead>In Stock</TableHead>
+                        <TableHead>Min Level</TableHead>
+                        <TableHead>Action</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {lowStockItems.map((item) => (
+                        <TableRow key={item.id}>
+                          <TableCell className="font-semibold">{item.name}</TableCell>
+                          <TableCell className="text-muted-foreground">{item.sku}</TableCell>
+                          <TableCell className="font-bold text-danger">
+                            {item.totalStock} units
+                          </TableCell>
+                          <TableCell>{item.minimumStockLevel} units</TableCell>
+                          <TableCell>
+                            <Button
+                              size="sm"
+                              onClick={() => onNavigate('inventory', { receiveItem: item })}
+                            >
+                              <Plus size={13} />
+                              <span>Receive Batch</span>
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
         {/* Right Column */}
-        <div>
-          {/* Today's Schedule / Appointments */}
-          <div className="card">
-            <div className="card-header">
-              <h3 className="card-title">Today's Appointments</h3>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                onClick={() => onNavigate('appointments')}
-              >
+        <div className="space-y-5">
+          {/* Today's Appointments */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Today&apos;s Appointments</CardTitle>
+              <Button size="sm" variant="secondary" onClick={() => onNavigate('appointments')}>
                 <span>Calendar</span>
                 <ArrowRight size={13} />
-              </button>
-            </div>
-            {todayAppointments.length === 0 ? (
-              <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '13px', padding: '10px 0' }}>
-                No appointments booked for today.
-              </p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {todayAppointments.map((a) => (
-                  <div
-                    key={a.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '10px 14px',
-                      background: 'var(--bg-main)',
-                      borderRadius: 'var(--radius-md)',
-                      border: '1px solid var(--border-color)'
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--primary)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                        <Clock size={13} />
-                        <span>{a.startTime}</span>
-                      </div>
-                      <div style={{ fontWeight: 600, fontSize: '13px', marginTop: '2px' }}>
-                        {a.customerName} ({a.registrationNo})
-                      </div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                        {a.serviceReason}
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <Badge status={a.status} />
-                      {a.status === 'scheduled' && (
-                        <div style={{ marginTop: '6px' }}>
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            style={{ fontSize: '11px', padding: '3px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                            onClick={() => onOpenNewJob({
-                              customerId: a.customerId,
-                              vehicleId: a.vehicleId,
-                              appointmentId: a.id,
-                              complaint: a.serviceReason
-                            })}
-                          >
-                            <span>Open Job Card</span>
-                            <ArrowRight size={12} />
-                          </button>
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {todayAppointments.length === 0 ? (
+                <p className="m-0 py-2 text-[13px] text-muted-foreground">
+                  No appointments booked for today.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  {todayAppointments.map((a) => (
+                    <div
+                      key={a.id}
+                      className="flex items-center justify-between gap-3 rounded-[10px] border border-border bg-background px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="inline-flex items-center gap-1.5 text-[13px] font-bold text-primary">
+                          <Clock size={13} />
+                          <span>{a.startTime}</span>
                         </div>
-                      )}
+                        <div className="mt-0.5 text-[13px] font-semibold text-foreground">
+                          {a.customerName} ({a.registrationNo})
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {a.serviceReason}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <Badge status={a.status} />
+                        {a.status === 'scheduled' && (
+                          <div className="mt-1.5">
+                            <Button
+                              size="xs"
+                              onClick={() => onOpenNewJob({
+                                customerId: a.customerId,
+                                vehicleId: a.vehicleId,
+                                appointmentId: a.id,
+                                complaint: a.serviceReason
+                              })}
+                            >
+                              <span>Open Job Card</span>
+                              <ArrowRight size={12} />
+                            </Button>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {/* Active Mechanics Panel */}
-          <div className="card">
-            <div className="card-header">
-              <h3 className="card-title">Mechanic Roster &amp; Workload</h3>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                onClick={() => onNavigate('mechanics')}
-              >
+          <Card>
+            <CardHeader>
+              <CardTitle>Mechanic Roster &amp; Workload</CardTitle>
+              <Button size="sm" variant="secondary" onClick={() => onNavigate('mechanics')}>
                 <span>View Roster</span>
                 <ArrowRight size={13} />
-              </button>
-            </div>
-            {mechanics.length === 0 ? (
-              <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '13px' }}>
-                No active mechanics registered.
-              </p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {mechanics.map((m) => (
-                  <div
-                    key={m.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '8px 12px',
-                      borderRadius: 'var(--radius-md)',
-                      background: 'var(--bg-main)',
-                      border: '1px solid var(--border-subtle)'
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: '13px' }}>{m.name}</div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                        {m.specialty}
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {mechanics.length === 0 ? (
+                <p className="m-0 text-[13px] text-muted-foreground">
+                  No active mechanics registered.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {mechanics.map((m) => (
+                    <div
+                      key={m.id}
+                      className="flex items-center justify-between gap-3 rounded-[10px] border border-border-subtle bg-background px-3 py-2"
+                    >
+                      <div>
+                        <div className="text-[13px] font-semibold text-foreground">{m.name}</div>
+                        <div className="text-[11px] text-muted-foreground">{m.specialty}</div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={cn(
+                            'rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                            m.activeWorkload > 0
+                              ? 'bg-accent text-primary'
+                              : 'bg-[#E5E7EB] text-[#4B5563]'
+                          )}
+                        >
+                          {m.activeWorkload} {m.activeWorkload === 1 ? 'job' : 'jobs'}
+                        </span>
+                        <Badge status={m.availabilityStatus} />
                       </div>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span
-                        style={{
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          padding: '2px 8px',
-                          borderRadius: '10px',
-                          background: m.activeWorkload > 0 ? 'var(--primary-light)' : '#E5E7EB',
-                          color: m.activeWorkload > 0 ? 'var(--primary)' : '#4B5563'
-                        }}
-                      >
-                        {m.activeWorkload} {m.activeWorkload === 1 ? 'job' : 'jobs'}
-                      </span>
-                      <Badge status={m.availabilityStatus} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
       </div>
     </div>

@@ -6,10 +6,39 @@ import {
   Package,
   Wrench,
   Plus,
-  X
+  X,
+  FileSpreadsheet,
+  Printer,
+  AlertTriangle
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
+import { useConfirm } from '../components/ConfirmProvider'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle, KpiCard } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Alert } from '@/components/ui/alert'
+import { FilterChip } from '@/components/ui/filter-chip'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@/components/ui/table'
+import { cn } from '@/lib/utils'
 
 const escapeCsvCell = (value) => {
   if (value === null || value === undefined) return ''
@@ -34,15 +63,14 @@ const downloadCsvFile = (filename, rows) => {
 }
 
 export const Reports = () => {
+  const confirm = useConfirm()
   const todayStr = new Date().toISOString().slice(0, 10)
-  const [activeTab, setActiveTab] = useState('daily') // 'daily', 'jobs', 'sales', 'inventory', 'mechanics'
+  const [activeTab, setActiveTab] = useState('daily')
 
-  // Daily Summary State
   const [selectedDate, setSelectedDate] = useState(todayStr)
   const [dailyData, setDailyData] = useState(null)
   const [dailyLoading, setDailyLoading] = useState(true)
 
-  // Add Expense Modal
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false)
   const [expenseCategories, setExpenseCategories] = useState([])
   const [expenseForm, setExpenseForm] = useState({
@@ -54,7 +82,6 @@ export const Reports = () => {
   })
   const [expenseSubmitting, setExpenseSubmitting] = useState(false)
 
-  // Other Reports State
   const [jobsReport, setJobsReport] = useState(null)
   const [salesReport, setSalesReport] = useState(null)
   const [inventoryReport, setInventoryReport] = useState(null)
@@ -188,6 +215,7 @@ export const Reports = () => {
         ])
       ]
       downloadCsvFile(`Omega_Daily_Summary_${stamp}.csv`, rows)
+      toast.success('Daily summary exported to CSV.')
       return
     }
 
@@ -209,6 +237,7 @@ export const Reports = () => {
         ])
       ]
       downloadCsvFile(`Omega_Job_Cards_Report_${stamp}.csv`, rows)
+      toast.success('Job cards report exported to CSV.')
       return
     }
 
@@ -232,6 +261,7 @@ export const Reports = () => {
         ])
       ]
       downloadCsvFile(`Omega_Sales_Report_${stamp}.csv`, rows)
+      toast.success('Sales report exported to CSV.')
       return
     }
 
@@ -254,6 +284,7 @@ export const Reports = () => {
         ])
       ]
       downloadCsvFile(`Omega_Inventory_Valuation_${todayStr}.csv`, rows)
+      toast.success('Inventory valuation exported to CSV.')
       return
     }
 
@@ -274,6 +305,7 @@ export const Reports = () => {
         ])
       ]
       downloadCsvFile(`Omega_Mechanic_Performance_${stamp}.csv`, rows)
+      toast.success('Mechanic performance exported to CSV.')
     }
   }
 
@@ -285,7 +317,7 @@ export const Reports = () => {
     e.preventDefault()
     const amt = parseFloat(expenseForm.amount)
     if (!expenseForm.description.trim() || isNaN(amt) || amt <= 0) {
-      alert('Please provide a description and a valid positive amount.')
+      toast.error('Please provide a description and a valid positive amount.')
       return
     }
 
@@ -306,26 +338,32 @@ export const Reports = () => {
         amount: '',
         referenceNo: ''
       })
+      toast.success('Operating expense recorded.')
       loadDailySummary()
     } catch (err) {
-      alert(err.message || 'Failed to add expense.')
+      toast.error(err.message || 'Failed to add expense.')
     } finally {
       setExpenseSubmitting(false)
     }
   }
 
   const handleDeleteExpense = async (id) => {
-    if (window.confirm('Delete this expense entry?')) {
-      try {
-        await window.omega.expenses.remove(id)
-        loadDailySummary()
-      } catch (err) {
-        alert(err.message || 'Failed to delete expense.')
-      }
+    const ok = await confirm({
+      title: 'Delete Expense Entry',
+      description: 'Are you sure you want to delete this operating expense entry?',
+      confirmText: 'Delete Expense',
+      variant: 'destructive'
+    })
+    if (!ok) return
+    try {
+      await window.omega.expenses.remove(id)
+      toast.success('Expense entry deleted.')
+      loadDailySummary()
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete expense.')
     }
   }
 
-  // Pure SVG Trend Chart calculations
   const renderTrendChart = () => {
     if (!dailyData || !dailyData.trendDays || dailyData.trendDays.length === 0) return null
 
@@ -342,7 +380,6 @@ export const Reports = () => {
 
     return (
       <svg width="100%" height={chartHeight + 40} viewBox={`0 0 ${chartWidth} ${chartHeight + 40}`}>
-        {/* Horizontal grid lines */}
         {[0, 0.25, 0.5, 0.75, 1].map((ratio, idx) => {
           const y = chartHeight - padding - ratio * (chartHeight - padding * 2)
           return (
@@ -355,18 +392,15 @@ export const Reports = () => {
           )
         })}
 
-        {/* Day Bars */}
         {days.map((d, idx) => {
           const groupX = padding + idx * groupWidth + groupWidth / 2
           const revHeight = ((d.revenue || 0) / maxVal) * (chartHeight - padding * 2)
           const costHeight = (((d.cogs || 0) + (d.expenses || 0)) / maxVal) * (chartHeight - padding * 2)
           const profitHeight = (Math.max(0, d.netProfit || 0) / maxVal) * (chartHeight - padding * 2)
-
           const isCurrent = d.date === selectedDate
 
           return (
             <g key={idx}>
-              {/* Revenue bar */}
               <rect
                 x={groupX - barWidth * 1.5}
                 y={chartHeight - padding - revHeight}
@@ -375,7 +409,6 @@ export const Reports = () => {
                 fill="#4361EE"
                 rx="3"
               />
-              {/* Cost/Expense bar */}
               <rect
                 x={groupX - barWidth * 0.5}
                 y={chartHeight - padding - costHeight}
@@ -384,7 +417,6 @@ export const Reports = () => {
                 fill="#E35757"
                 rx="3"
               />
-              {/* Profit bar */}
               <rect
                 x={groupX + barWidth * 0.5}
                 y={chartHeight - padding - profitHeight}
@@ -393,8 +425,6 @@ export const Reports = () => {
                 fill="#2FB171"
                 rx="3"
               />
-
-              {/* Date Label */}
               <text
                 x={groupX}
                 y={chartHeight + 14}
@@ -413,154 +443,107 @@ export const Reports = () => {
   }
 
   return (
-    <div className="content-scrollable">
-      {/* Top Report Tab Navigation & Export Buttons (SCRUM-27) */}
-      <div className="toolbar no-print" style={{ marginBottom: '12px' }}>
-        <div className="filter-chips">
-          <button
-            type="button"
-            className={`chip ${activeTab === 'daily' ? 'active' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-            onClick={() => setActiveTab('daily')}
-          >
-            <BarChart3 size={14} />
-            <span>Daily Financial Summary</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${activeTab === 'jobs' ? 'active' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-            onClick={() => setActiveTab('jobs')}
-          >
-            <ClipboardList size={14} />
-            <span>Job Cards Report</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${activeTab === 'sales' ? 'active' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-            onClick={() => setActiveTab('sales')}
-          >
-            <Receipt size={14} />
-            <span>Sales &amp; Revenue</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${activeTab === 'inventory' ? 'active' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-            onClick={() => setActiveTab('inventory')}
-          >
-            <Package size={14} />
-            <span>Inventory Valuation</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${activeTab === 'mechanics' ? 'active' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-            onClick={() => setActiveTab('mechanics')}
-          >
-            <Wrench size={14} />
-            <span>Mechanic Performance</span>
-          </button>
-        </div>
+    <div className="flex-1 overflow-y-auto px-8 pt-6 pb-10">
+      {/* Top Report Tab Navigation & Export Buttons */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 no-print">
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="border-0 bg-transparent p-0">
+            <TabsTrigger value="daily" className="rounded-full border border-border px-3.5 py-1.5">
+              <BarChart3 size={14} />
+              <span>Daily Financial Summary</span>
+            </TabsTrigger>
+            <TabsTrigger value="jobs" className="rounded-full border border-border px-3.5 py-1.5">
+              <ClipboardList size={14} />
+              <span>Job Cards Report</span>
+            </TabsTrigger>
+            <TabsTrigger value="sales" className="rounded-full border border-border px-3.5 py-1.5">
+              <Receipt size={14} />
+              <span>Sales &amp; Revenue</span>
+            </TabsTrigger>
+            <TabsTrigger value="inventory" className="rounded-full border border-border px-3.5 py-1.5">
+              <Package size={14} />
+              <span>Inventory Valuation</span>
+            </TabsTrigger>
+            <TabsTrigger value="mechanics" className="rounded-full border border-border px-3.5 py-1.5">
+              <Wrench size={14} />
+              <span>Mechanic Performance</span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
-        {/* Export Actions (SCRUM-27: Export report as PDF or Excel) */}
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={handleExportExcelCsv}
-          >
-            📊 Export Excel (.CSV)
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={handleExportPdfPrint}
-          >
-            🖨️ Export PDF / Print
-          </button>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="secondary" onClick={handleExportExcelCsv}>
+            <FileSpreadsheet size={14} />
+            <span>Export Excel (.CSV)</span>
+          </Button>
+          <Button size="sm" onClick={handleExportPdfPrint}>
+            <Printer size={14} />
+            <span>Export PDF / Print</span>
+          </Button>
         </div>
       </div>
 
-      {/* Date Filter & Quick Presets Toolbar (SCRUM-30) */}
-      <div className="toolbar no-print" style={{ marginBottom: '18px', background: '#FFFFFF', padding: '10px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
+      {/* Date Filter & Quick Presets Toolbar */}
+      <div className="mb-4.5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border bg-card px-4 py-2.5 no-print">
         {activeTab === 'daily' ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>REPORT DATE:</span>
-            <input
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12px] font-bold text-muted-foreground">REPORT DATE:</span>
+            <Input
               type="date"
-              className="form-input"
-              style={{ width: 'auto', padding: '5px 10px', fontSize: '12px' }}
+              className="h-8 w-auto text-[12px]"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
             />
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setSelectedDate(todayStr)}
-            >
+            <Button size="sm" variant="secondary" onClick={() => setSelectedDate(todayStr)}>
               Today
-            </button>
+            </Button>
           </div>
         ) : activeTab === 'inventory' ? (
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
-            Real-time FIFO stock valuation across all active warehouse batches (as of {todayStr})
+          <div className="text-[12px] font-semibold text-muted-foreground">
+            Current FIFO stock valuation across active warehouse batches (as of {todayStr})
           </div>
         ) : (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: '10px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>DATE RANGE:</span>
-              <input
+          <div className="flex w-full flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[12px] font-bold text-muted-foreground">DATE RANGE:</span>
+              <Input
                 type="date"
-                className="form-input"
-                style={{ width: 'auto', padding: '5px 8px', fontSize: '12px' }}
+                className="h-8 w-auto text-[12px]"
                 value={dateRange.from}
                 onChange={(e) => setDateRange({ ...dateRange, from: e.target.value })}
               />
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>to</span>
-              <input
+              <span className="text-[12px] text-muted-foreground">to</span>
+              <Input
                 type="date"
-                className="form-input"
-                style={{ width: 'auto', padding: '5px 8px', fontSize: '12px' }}
+                className="h-8 w-auto text-[12px]"
                 value={dateRange.to}
                 onChange={(e) => setDateRange({ ...dateRange, to: e.target.value })}
               />
             </div>
 
-            <div className="filter-chips">
-              <button type="button" className="chip" onClick={() => applyDatePreset('today')}>
-                Today
-              </button>
-              <button type="button" className="chip" onClick={() => applyDatePreset('7days')}>
-                Last 7 Days
-              </button>
-              <button type="button" className="chip" onClick={() => applyDatePreset('month')}>
-                This Month
-              </button>
-              <button type="button" className="chip" onClick={() => applyDatePreset('30days')}>
-                Last 30 Days
-              </button>
-              <button type="button" className="chip" onClick={() => applyDatePreset('all')}>
-                All Time
-              </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <FilterChip onClick={() => applyDatePreset('today')}>Today</FilterChip>
+              <FilterChip onClick={() => applyDatePreset('7days')}>Last 7 Days</FilterChip>
+              <FilterChip onClick={() => applyDatePreset('month')}>This Month</FilterChip>
+              <FilterChip onClick={() => applyDatePreset('30days')}>Last 30 Days</FilterChip>
+              <FilterChip onClick={() => applyDatePreset('all')}>All Time</FilterChip>
             </div>
           </div>
         )}
       </div>
 
       {reportError && (
-        <div className="no-print" style={{ background: 'var(--danger-bg)', color: 'var(--danger-text)', padding: '10px 14px', borderRadius: '8px', marginBottom: '16px', fontSize: '13px', fontWeight: 600 }}>
-          ⚠️ {reportError}
-        </div>
+        <Alert variant="destructive" className="mb-4 flex items-center gap-2 font-semibold no-print">
+          <AlertTriangle size={15} />
+          <span>{reportError}</span>
+        </Alert>
       )}
 
       {/* Printable Report Container */}
       <div className="print-target">
-        {/* Official Report Header shown when printing to PDF */}
         <div className="print-only-header">
-          <div style={{ fontSize: '18px', fontWeight: 800 }}>OMEGA ENGINEERS SERVICE STATION</div>
-          <div style={{ fontSize: '13px', fontWeight: 700, marginTop: '2px' }}>
+          <div className="text-[18px] font-extrabold">OMEGA ENGINEERS SERVICE STATION</div>
+          <div className="mt-0.5 text-[13px] font-bold">
             {activeTab === 'daily' && `Daily Financial Summary Report (${selectedDate})`}
             {activeTab === 'jobs' && `Job Cards Report (${dateRange.from || 'All'} to ${dateRange.to || 'All'})`}
             {activeTab === 'sales' && `Sales & Revenue Report (${dateRange.from || 'All'} to ${dateRange.to || 'All'})`}
@@ -573,258 +556,231 @@ export const Reports = () => {
         {activeTab === 'daily' && (
           <div>
             {dailyLoading || !dailyData ? (
-              <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                Calculating daily financial metrics...
+              <div className="space-y-4">
+                <div className="grid grid-cols-5 gap-4">
+                  <Skeleton className="h-28 rounded-[14px]" />
+                  <Skeleton className="h-28 rounded-[14px]" />
+                  <Skeleton className="h-28 rounded-[14px]" />
+                  <Skeleton className="h-28 rounded-[14px]" />
+                  <Skeleton className="h-28 rounded-[14px]" />
+                </div>
+                <Skeleton className="h-64 rounded-[14px]" />
               </div>
             ) : (
-              <div>
-                {/* Daily KPI Cards Row */}
-                <div className="kpi-grid">
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--primary)' }}>
-                    <div className="kpi-label">Total Net Revenue</div>
-                    <div className="kpi-value" style={{ color: 'var(--primary)' }}>
-                      Rs. {dailyData.totalRevenue.toLocaleString()}
-                    </div>
-                    <div className="kpi-subtext">
-                      {dailyData.totalDiscount > 0
+              <div className="space-y-6">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-4">
+                  <KpiCard
+                    label="Total Net Revenue"
+                    value={`Rs. ${dailyData.totalRevenue.toLocaleString()}`}
+                    valueClassName="text-primary"
+                    subtext={
+                      dailyData.totalDiscount > 0
                         ? `After Rs. ${dailyData.totalDiscount.toLocaleString()} discounts`
-                        : 'Services + Parts Sales'}
-                    </div>
-                  </div>
-
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--warning)' }}>
-                    <div className="kpi-label">Parts FIFO COGS</div>
-                    <div className="kpi-value" style={{ color: 'var(--warning-text)' }}>
-                      Rs. {dailyData.partsCogs.toLocaleString()}
-                    </div>
-                    <div className="kpi-subtext">Actual batch cost of sold parts</div>
-                  </div>
-
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--danger)' }}>
-                    <div className="kpi-label">Operating Expenses</div>
-                    <div className="kpi-value" style={{ color: 'var(--danger)' }}>
-                      Rs. {dailyData.operatingExpenses.toLocaleString()}
-                    </div>
-                    <div className="kpi-subtext">Utilities, Labour, Consumables</div>
-                  </div>
-
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--success)' }}>
-                    <div className="kpi-label">Net Profit</div>
-                    <div
-                      className="kpi-value"
-                      style={{ color: dailyData.netProfit >= 0 ? 'var(--success-text)' : 'var(--danger)' }}
-                    >
-                      Rs. {dailyData.netProfit.toLocaleString()}
-                    </div>
-                    <div className="kpi-subtext">Revenue - COGS - Expenses</div>
-                  </div>
-
-                  <div className="kpi-card" style={{ '--accent-color': '#0284C7' }}>
-                    <div className="kpi-label">Cash Collected</div>
-                    <div className="kpi-value" style={{ color: '#0284C7' }}>
-                      Rs. {dailyData.cashCollected.toLocaleString()}
-                    </div>
-                    <div className="kpi-subtext">Actual payments received</div>
-                  </div>
+                        : 'Services + Parts Sales'
+                    }
+                    accent="primary"
+                  />
+                  <KpiCard
+                    label="Parts FIFO COGS"
+                    value={`Rs. ${dailyData.partsCogs.toLocaleString()}`}
+                    valueClassName="text-warning-foreground"
+                    subtext="Actual batch cost of sold parts"
+                    accent="warning"
+                  />
+                  <KpiCard
+                    label="Operating Expenses"
+                    value={`Rs. ${dailyData.operatingExpenses.toLocaleString()}`}
+                    valueClassName="text-danger"
+                    subtext="Utilities, Labour, Consumables"
+                    accent="danger"
+                  />
+                  <KpiCard
+                    label="Net Profit"
+                    value={`Rs. ${dailyData.netProfit.toLocaleString()}`}
+                    valueClassName={dailyData.netProfit >= 0 ? 'text-success-foreground' : 'text-danger'}
+                    subtext="Revenue - COGS - Expenses"
+                    accent="success"
+                  />
+                  <KpiCard
+                    label="Cash Collected"
+                    value={`Rs. ${dailyData.cashCollected.toLocaleString()}`}
+                    valueClassName="text-[#0284C7]"
+                    subtext="Actual payments received"
+                    accent="#0284C7"
+                  />
                 </div>
 
-                {/* Middle Section: 7-Day Trend Chart & Financial Statement */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '20px', marginBottom: '24px' }}>
-                  {/* Trend Chart */}
-                  <div className="card" style={{ margin: 0 }}>
-                    <div className="card-header">
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr]">
+                  <Card>
+                    <CardHeader>
                       <div>
-                        <h3 className="card-title">7-Day Financial Performance Trend</h3>
-                        <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                        <CardTitle>7-Day Financial Performance Trend</CardTitle>
+                        <div className="text-[12px] text-muted-foreground">
                           Comparison of Revenue, Cost/Expenses, and Net Profit
                         </div>
                       </div>
-                    </div>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="py-2">{renderTrendChart()}</div>
+                      <div className="flex justify-center gap-5 border-t border-border-subtle pt-2.5 text-[11px] font-semibold">
+                        <span className="flex items-center gap-1.5 text-[#4361EE]">
+                          <span className="h-2.5 w-2.5 rounded-[2px] bg-[#4361EE]" />
+                          Revenue
+                        </span>
+                        <span className="flex items-center gap-1.5 text-[#E35757]">
+                          <span className="h-2.5 w-2.5 rounded-[2px] bg-[#E35757]" />
+                          COGS + Expenses
+                        </span>
+                        <span className="flex items-center gap-1.5 text-[#2FB171]">
+                          <span className="h-2.5 w-2.5 rounded-[2px] bg-[#2FB171]" />
+                          Net Profit
+                        </span>
+                      </div>
+                    </CardContent>
+                  </Card>
 
-                    <div style={{ padding: '10px 0' }}>
-                      {renderTrendChart()}
-                    </div>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'center',
-                        gap: '20px',
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        paddingTop: '8px',
-                        borderTop: '1px solid var(--border-subtle)'
-                      }}
-                    >
-                      <span style={{ color: '#4361EE', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <span style={{ width: '10px', height: '10px', background: '#4361EE', borderRadius: '2px' }} />
-                        Revenue
-                      </span>
-                      <span style={{ color: '#E35757', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <span style={{ width: '10px', height: '10px', background: '#E35757', borderRadius: '2px' }} />
-                        COGS + Expenses
-                      </span>
-                      <span style={{ color: '#2FB171', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <span style={{ width: '10px', height: '10px', background: '#2FB171', borderRadius: '2px' }} />
-                        Net Profit
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Financial Statement Breakdown */}
-                  <div className="card" style={{ margin: 0 }}>
-                    <div className="card-header">
-                      <h3 className="card-title">Summary Breakdown ({dailyData.date})</h3>
-                    </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>Service / Labour Revenue:</span>
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Summary Breakdown ({dailyData.date})</CardTitle>
+                    </CardHeader>
+                    <CardContent className="flex flex-col gap-2.5 text-[13px]">
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Service / Labour Revenue:</span>
                         <strong>Rs. {dailyData.serviceRevenue.toLocaleString()}</strong>
                       </div>
-
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>Parts Sales Revenue:</span>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Parts Sales Revenue:</span>
                         <strong>Rs. {dailyData.partsRevenue.toLocaleString()}</strong>
                       </div>
-
                       {dailyData.totalDiscount > 0 && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--danger)' }}>
+                        <div className="flex justify-between text-danger">
                           <span>Less: Invoice Discounts:</span>
                           <span>- Rs. {dailyData.totalDiscount.toLocaleString()}</span>
                         </div>
                       )}
-
-                      <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid var(--border-color)', fontWeight: 700, color: 'var(--primary)' }}>
+                      <div className="flex justify-between border-t border-border py-1.5 font-bold text-primary">
                         <span>Total Net Revenue:</span>
                         <span>Rs. {dailyData.totalRevenue.toLocaleString()}</span>
                       </div>
-
-                      <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--warning-text)' }}>
+                      <div className="flex justify-between text-warning-foreground">
                         <span>Less: Parts FIFO COGS:</span>
                         <span>- Rs. {dailyData.partsCogs.toLocaleString()}</span>
                       </div>
-
-                      <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid var(--border-subtle)', fontWeight: 700 }}>
+                      <div className="flex justify-between border-t border-border-subtle py-1.5 font-bold">
                         <span>Gross Profit:</span>
                         <span>Rs. {dailyData.grossProfit.toLocaleString()}</span>
                       </div>
-
-                      <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--danger)' }}>
+                      <div className="flex justify-between text-danger">
                         <span>Less: Operating Expenses:</span>
                         <span>- Rs. {dailyData.operatingExpenses.toLocaleString()}</span>
                       </div>
-
                       <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          fontSize: '16px',
-                          fontWeight: 800,
-                          color: dailyData.netProfit >= 0 ? 'var(--success-text)' : 'var(--danger)',
-                          paddingTop: '10px',
-                          borderTop: '2px solid var(--border-color)'
-                        }}
+                        className={cn(
+                          'flex justify-between border-t-2 border-border pt-2.5 text-[16px] font-extrabold',
+                          dailyData.netProfit >= 0 ? 'text-success-foreground' : 'text-danger'
+                        )}
                       >
                         <span>Net Operating Profit:</span>
                         <span>Rs. {dailyData.netProfit.toLocaleString()}</span>
                       </div>
-
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', padding: '8px 10px', background: '#F0F9FF', borderRadius: '6px', color: '#0369A1', fontSize: '12px', fontWeight: 600 }}>
+                      <div className="mt-1.5 flex justify-between rounded-[6px] bg-[#F0F9FF] px-2.5 py-2 text-[12px] font-semibold text-[#0369A1]">
                         <span>Cash Collected (Payments):</span>
                         <strong>Rs. {dailyData.cashCollected.toLocaleString()}</strong>
                       </div>
-                    </div>
-                  </div>
+                    </CardContent>
+                  </Card>
                 </div>
 
-                {/* Bottom Section: Invoices on Date & Expenses on Date */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: '20px' }}>
-                  {/* Invoices on Date */}
-                  <div className="card">
-                    <div className="card-header">
-                      <h3 className="card-title">Invoices Issued on {dailyData.date}</h3>
-                    </div>
-                    {dailyData.dailyInvoices?.length === 0 ? (
-                      <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '13px', padding: '10px 0' }}>
-                        No invoices issued on this date.
-                      </p>
-                    ) : (
-                      <table className="data-table">
-                        <thead>
-                          <tr>
-                            <th>Invoice No</th>
-                            <th>Customer</th>
-                            <th>Vehicle</th>
-                            <th>Total</th>
-                            <th>Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {dailyData.dailyInvoices.map((inv) => (
-                            <tr key={inv.id}>
-                              <td style={{ fontWeight: 700 }}>{inv.invoiceNo}</td>
-                              <td>{inv.customerName}</td>
-                              <td style={{ fontWeight: 600 }}>{inv.registrationNo}</td>
-                              <td style={{ fontWeight: 700 }}>Rs. {inv.total.toLocaleString()}</td>
-                              <td><Badge status={inv.paymentStatus} /></td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.3fr_1fr]">
+                  <Card className="overflow-hidden">
+                    <CardHeader>
+                      <CardTitle>Invoices Issued on {dailyData.date}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                      {dailyData.dailyInvoices?.length === 0 ? (
+                        <p className="m-0 px-5 py-6 text-[13px] text-muted-foreground">
+                          No invoices issued on this date.
+                        </p>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Invoice No</TableHead>
+                                <TableHead>Customer</TableHead>
+                                <TableHead>Vehicle</TableHead>
+                                <TableHead>Total</TableHead>
+                                <TableHead>Status</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {dailyData.dailyInvoices.map((inv) => (
+                                <TableRow key={inv.id}>
+                                  <TableCell className="font-bold">{inv.invoiceNo}</TableCell>
+                                  <TableCell>{inv.customerName}</TableCell>
+                                  <TableCell className="font-semibold">{inv.registrationNo}</TableCell>
+                                  <TableCell className="font-bold">Rs. {inv.total.toLocaleString()}</TableCell>
+                                  <TableCell><Badge status={inv.paymentStatus} /></TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
 
-                  {/* Operating Expenses on Date */}
-                  <div className="card">
-                    <div className="card-header">
-                      <h3 className="card-title">Operating Expenses Register</h3>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm no-print"
-                        onClick={() => setIsExpenseModalOpen(true)}
-                      >
-                        + Record Expense
-                      </button>
-                    </div>
-                    {dailyData.dailyExpenses?.length === 0 ? (
-                      <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '13px', padding: '10px 0' }}>
-                        No operating expenses recorded for this date.
-                      </p>
-                    ) : (
-                      <table className="data-table">
-                        <thead>
-                          <tr>
-                            <th>Category</th>
-                            <th>Description</th>
-                            <th>Amount</th>
-                            <th className="no-print" style={{ width: '40px' }}></th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {dailyData.dailyExpenses.map((exp) => (
-                            <tr key={exp.id}>
-                              <td style={{ fontWeight: 600, fontSize: '12px' }}>{exp.category}</td>
-                              <td style={{ color: 'var(--text-muted)' }}>{exp.description}</td>
-                              <td style={{ fontWeight: 700, color: 'var(--danger)' }}>
-                                Rs. {exp.amount.toLocaleString()}
-                              </td>
-                              <td className="no-print">
-                                <button
-                                  type="button"
-                                  className="btn btn-danger btn-sm"
-                                  style={{ padding: '2px 6px', fontSize: '10px' }}
-                                  onClick={() => handleDeleteExpense(exp.id)}
-                                >
-                                  ✕
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
+                  <Card className="overflow-hidden">
+                    <CardHeader>
+                      <CardTitle>Operating Expenses Register</CardTitle>
+                      <Button size="sm" className="no-print" onClick={() => setIsExpenseModalOpen(true)}>
+                        <Plus size={13} />
+                        <span>Record Expense</span>
+                      </Button>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                      {dailyData.dailyExpenses?.length === 0 ? (
+                        <p className="m-0 px-5 py-6 text-[13px] text-muted-foreground">
+                          No operating expenses recorded for this date.
+                        </p>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Category</TableHead>
+                                <TableHead>Description</TableHead>
+                                <TableHead>Amount</TableHead>
+                                <TableHead className="w-10 no-print" />
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {dailyData.dailyExpenses.map((exp) => (
+                                <TableRow key={exp.id}>
+                                  <TableCell className="text-[12px] font-semibold">{exp.category}</TableCell>
+                                  <TableCell className="text-muted-foreground">{exp.description}</TableCell>
+                                  <TableCell className="font-bold text-danger">
+                                    Rs. {exp.amount.toLocaleString()}
+                                  </TableCell>
+                                  <TableCell className="no-print">
+                                    <Button
+                                      size="icon-sm"
+                                      variant="destructive"
+                                      className="h-6 w-6"
+                                      onClick={() => handleDeleteExpense(exp.id)}
+                                      title="Delete expense"
+                                    >
+                                      <X size={12} />
+                                    </Button>
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
                 </div>
               </div>
             )}
@@ -835,116 +791,47 @@ export const Reports = () => {
         {activeTab === 'jobs' && (
           <div>
             {reportLoading || !jobsReport ? (
-              <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                Loading job cards report...
-              </div>
+              <Skeleton className="h-64 w-full rounded-[14px]" />
             ) : (
-              <div>
-                <div className="kpi-grid">
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--primary)' }}>
-                    <div className="kpi-label">Total Jobs</div>
-                    <div className="kpi-value">{jobsReport.summary.total}</div>
-                  </div>
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--warning)' }}>
-                    <div className="kpi-label">Pending</div>
-                    <div className="kpi-value">{jobsReport.summary.pending}</div>
-                  </div>
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--info)' }}>
-                    <div className="kpi-label">In Progress</div>
-                    <div className="kpi-value">{jobsReport.summary.inProgress}</div>
-                  </div>
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--success)' }}>
-                    <div className="kpi-label">Completed</div>
-                    <div className="kpi-value">{jobsReport.summary.completed}</div>
-                  </div>
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--danger)' }}>
-                    <div className="kpi-label">Cancelled</div>
-                    <div className="kpi-value">{jobsReport.summary.cancelled}</div>
-                  </div>
+              <div className="space-y-6">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-4">
+                  <KpiCard label="Total Jobs" value={jobsReport.summary.total} accent="primary" />
+                  <KpiCard label="Pending" value={jobsReport.summary.pending} accent="warning" />
+                  <KpiCard label="In Progress" value={jobsReport.summary.inProgress} accent="info" />
+                  <KpiCard label="Completed" value={jobsReport.summary.completed} accent="success" />
+                  <KpiCard label="Cancelled" value={jobsReport.summary.cancelled} accent="danger" />
                 </div>
 
-                <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Job ID</th>
-                        <th>Customer</th>
-                        <th>Vehicle</th>
-                        <th>Technician</th>
-                        <th>Status</th>
-                        <th>Billed Amount</th>
-                        <th>Date</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {jobsReport.rows.map((r) => (
-                        <tr key={r.id}>
-                          <td style={{ fontWeight: 700 }}>{r.jobNo}</td>
-                          <td>{r.customerName}</td>
-                          <td>{r.registrationNo}</td>
-                          <td>{r.mechanicName || '—'}</td>
-                          <td><Badge status={r.status} /></td>
-                          <td style={{ fontWeight: 700 }}>Rs. {r.billAmount ? r.billAmount.toLocaleString() : '0'}</td>
-                          <td style={{ color: 'var(--text-muted)' }}>{r.openedAt ? r.openedAt.slice(0, 10) : '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Operating Expenses on Date */}
-                <div className="card">
-                  <div className="card-header">
-                    <h3 className="card-title">Operating Expenses Register</h3>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                      onClick={() => setIsExpenseModalOpen(true)}
-                    >
-                      <Plus size={13} />
-                      <span>Record Expense</span>
-                    </button>
-                  </div>
-                  {dailyData.dailyExpenses?.length === 0 ? (
-                    <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '13px', padding: '10px 0' }}>
-                      No operating expenses recorded for this date.
-                    </p>
-                  ) : (
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Category</th>
-                          <th>Description</th>
-                          <th>Amount</th>
-                          <th style={{ width: '40px' }}></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {dailyData.dailyExpenses.map((exp) => (
-                          <tr key={exp.id}>
-                            <td style={{ fontWeight: 600, fontSize: '12px' }}>{exp.category}</td>
-                            <td style={{ color: 'var(--text-muted)' }}>{exp.description}</td>
-                            <td style={{ fontWeight: 700, color: 'var(--danger)' }}>
-                              Rs. {exp.amount.toLocaleString()}
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                className="btn btn-danger btn-sm"
-                                style={{ padding: '2px 6px', fontSize: '10px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                                title="Delete expense"
-                                onClick={() => handleDeleteExpense(exp.id)}
-                              >
-                                <X size={12} />
-                              </button>
-                            </td>
-                          </tr>
+                <Card className="overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Job ID</TableHead>
+                          <TableHead>Customer</TableHead>
+                          <TableHead>Vehicle</TableHead>
+                          <TableHead>Technician</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Billed Amount</TableHead>
+                          <TableHead>Date</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {jobsReport.rows.map((r) => (
+                          <TableRow key={r.id}>
+                            <TableCell className="font-bold">{r.jobNo}</TableCell>
+                            <TableCell>{r.customerName}</TableCell>
+                            <TableCell>{r.registrationNo}</TableCell>
+                            <TableCell>{r.mechanicName || '—'}</TableCell>
+                            <TableCell><Badge status={r.status} /></TableCell>
+                            <TableCell className="font-bold">Rs. {r.billAmount ? r.billAmount.toLocaleString() : '0'}</TableCell>
+                            <TableCell className="text-muted-foreground">{r.openedAt ? r.openedAt.slice(0, 10) : '—'}</TableCell>
+                          </TableRow>
                         ))}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
+                      </TableBody>
+                    </Table>
+                  </div>
+                </Card>
               </div>
             )}
           </div>
@@ -954,62 +841,50 @@ export const Reports = () => {
         {activeTab === 'sales' && (
           <div>
             {reportLoading || !salesReport ? (
-              <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                Loading sales report...
-              </div>
+              <Skeleton className="h-64 w-full rounded-[14px]" />
             ) : (
-              <div>
-                <div className="kpi-grid">
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--primary)' }}>
-                    <div className="kpi-label">Total Invoiced Sales</div>
-                    <div className="kpi-value">Rs. {salesReport.totalSales.toLocaleString()}</div>
-                  </div>
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--warning)' }}>
-                    <div className="kpi-label">Parts COGS</div>
-                    <div className="kpi-value">Rs. {salesReport.totalCogs.toLocaleString()}</div>
-                  </div>
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--success)' }}>
-                    <div className="kpi-label">Gross Margin</div>
-                    <div className="kpi-value">Rs. {salesReport.grossProfit.toLocaleString()}</div>
-                  </div>
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--text-main)' }}>
-                    <div className="kpi-label">Invoices Count</div>
-                    <div className="kpi-value">{salesReport.invoiceCount}</div>
-                  </div>
+              <div className="space-y-6">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-4">
+                  <KpiCard label="Total Invoiced Sales" value={`Rs. ${salesReport.totalSales.toLocaleString()}`} accent="primary" />
+                  <KpiCard label="Parts COGS" value={`Rs. ${salesReport.totalCogs.toLocaleString()}`} accent="warning" />
+                  <KpiCard label="Gross Margin" value={`Rs. ${salesReport.grossProfit.toLocaleString()}`} accent="success" />
+                  <KpiCard label="Invoices Count" value={salesReport.invoiceCount} accent="slate" />
                 </div>
 
-                <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Invoice No</th>
-                        <th>Customer</th>
-                        <th>Vehicle</th>
-                        <th>Subtotal</th>
-                        <th>Discount</th>
-                        <th>Grand Total</th>
-                        <th>COGS</th>
-                        <th>Payment Status</th>
-                        <th>Date</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {salesReport.rows.map((r) => (
-                        <tr key={r.id}>
-                          <td style={{ fontWeight: 700 }}>{r.invoiceNo}</td>
-                          <td>{r.customerName}</td>
-                          <td>{r.registrationNo}</td>
-                          <td>Rs. {r.subtotal.toLocaleString()}</td>
-                          <td style={{ color: 'var(--danger)' }}>Rs. {r.discount.toLocaleString()}</td>
-                          <td style={{ fontWeight: 800 }}>Rs. {r.total.toLocaleString()}</td>
-                          <td style={{ color: 'var(--text-muted)' }}>Rs. {r.partsCogs.toLocaleString()}</td>
-                          <td><Badge status={r.paymentStatus} /></td>
-                          <td style={{ color: 'var(--text-muted)' }}>{r.issuedAt ? r.issuedAt.slice(0, 10) : '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <Card className="overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Invoice No</TableHead>
+                          <TableHead>Customer</TableHead>
+                          <TableHead>Vehicle</TableHead>
+                          <TableHead>Subtotal</TableHead>
+                          <TableHead>Discount</TableHead>
+                          <TableHead>Grand Total</TableHead>
+                          <TableHead>COGS</TableHead>
+                          <TableHead>Payment Status</TableHead>
+                          <TableHead>Date</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {salesReport.rows.map((r) => (
+                          <TableRow key={r.id}>
+                            <TableCell className="font-bold">{r.invoiceNo}</TableCell>
+                            <TableCell>{r.customerName}</TableCell>
+                            <TableCell>{r.registrationNo}</TableCell>
+                            <TableCell>Rs. {r.subtotal.toLocaleString()}</TableCell>
+                            <TableCell className="text-danger">Rs. {r.discount.toLocaleString()}</TableCell>
+                            <TableCell className="font-extrabold">Rs. {r.total.toLocaleString()}</TableCell>
+                            <TableCell className="text-muted-foreground">Rs. {r.partsCogs.toLocaleString()}</TableCell>
+                            <TableCell><Badge status={r.paymentStatus} /></TableCell>
+                            <TableCell className="text-muted-foreground">{r.issuedAt ? r.issuedAt.slice(0, 10) : '—'}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </Card>
               </div>
             )}
           </div>
@@ -1019,60 +894,48 @@ export const Reports = () => {
         {activeTab === 'inventory' && (
           <div>
             {reportLoading || !inventoryReport ? (
-              <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                Loading inventory valuation...
-              </div>
+              <Skeleton className="h-64 w-full rounded-[14px]" />
             ) : (
-              <div>
-                <div className="kpi-grid">
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--primary)' }}>
-                    <div className="kpi-label">Catalog Items</div>
-                    <div className="kpi-value">{inventoryReport.totalItems}</div>
-                  </div>
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--warning)' }}>
-                    <div className="kpi-label">Stock Valuation (Cost)</div>
-                    <div className="kpi-value">Rs. {Math.round(inventoryReport.totalValuation).toLocaleString()}</div>
-                  </div>
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--success)' }}>
-                    <div className="kpi-label">Potential Sales Value</div>
-                    <div className="kpi-value">Rs. {Math.round(inventoryReport.totalPotential).toLocaleString()}</div>
-                  </div>
-                  <div className="kpi-card" style={{ '--accent-color': 'var(--danger)' }}>
-                    <div className="kpi-label">Low Stock Alerts</div>
-                    <div className="kpi-value">{inventoryReport.lowStockCount}</div>
-                  </div>
+              <div className="space-y-6">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-4">
+                  <KpiCard label="Catalog Items" value={inventoryReport.totalItems} accent="primary" />
+                  <KpiCard label="Stock Valuation (Cost)" value={`Rs. ${Math.round(inventoryReport.totalValuation).toLocaleString()}`} accent="warning" />
+                  <KpiCard label="Potential Sales Value" value={`Rs. ${Math.round(inventoryReport.totalPotential).toLocaleString()}`} accent="success" />
+                  <KpiCard label="Low Stock Alerts" value={inventoryReport.lowStockCount} accent="danger" />
                 </div>
 
-                <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>SKU</th>
-                        <th>Item Name</th>
-                        <th>Category</th>
-                        <th>In Stock Qty</th>
-                        <th>Selling Price</th>
-                        <th>Valuation (at Cost)</th>
-                        <th>Sales Value</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {inventoryReport.rows.map((r) => (
-                        <tr key={r.id}>
-                          <td style={{ fontWeight: 700 }}>{r.sku}</td>
-                          <td style={{ fontWeight: 600 }}>{r.name}</td>
-                          <td>{r.category}</td>
-                          <td style={{ fontWeight: 700, color: r.currentStock <= r.minStock ? 'var(--danger)' : 'var(--text-main)' }}>
-                            {r.currentStock}
-                          </td>
-                          <td>Rs. {r.sellingPrice.toLocaleString()}</td>
-                          <td style={{ fontWeight: 600 }}>Rs. {Math.round(r.valuationAtCost).toLocaleString()}</td>
-                          <td style={{ fontWeight: 700 }}>Rs. {Math.round(r.potentialSalesValue).toLocaleString()}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <Card className="overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>SKU</TableHead>
+                          <TableHead>Item Name</TableHead>
+                          <TableHead>Category</TableHead>
+                          <TableHead>In Stock Qty</TableHead>
+                          <TableHead>Selling Price</TableHead>
+                          <TableHead>Valuation (at Cost)</TableHead>
+                          <TableHead>Sales Value</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {inventoryReport.rows.map((r) => (
+                          <TableRow key={r.id}>
+                            <TableCell className="font-bold">{r.sku}</TableCell>
+                            <TableCell className="font-semibold">{r.name}</TableCell>
+                            <TableCell>{r.category}</TableCell>
+                            <TableCell className={cn('font-bold', r.currentStock <= r.minStock ? 'text-danger' : 'text-foreground')}>
+                              {r.currentStock}
+                            </TableCell>
+                            <TableCell>Rs. {r.sellingPrice.toLocaleString()}</TableCell>
+                            <TableCell className="font-semibold">Rs. {Math.round(r.valuationAtCost).toLocaleString()}</TableCell>
+                            <TableCell className="font-bold">Rs. {Math.round(r.potentialSalesValue).toLocaleString()}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </Card>
               </div>
             )}
           </div>
@@ -1082,40 +945,40 @@ export const Reports = () => {
         {activeTab === 'mechanics' && (
           <div>
             {reportLoading ? (
-              <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                Loading technician performance...
-              </div>
+              <Skeleton className="h-64 w-full rounded-[14px]" />
             ) : (
-              <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Technician Name</th>
-                      <th>Specialty</th>
-                      <th>Availability Status</th>
-                      <th>Total Assigned Jobs</th>
-                      <th>Completed Jobs</th>
-                      <th>Active Jobs</th>
-                      <th>Total Service Revenue Handled</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {mechanicsReport.map((m) => (
-                      <tr key={m.id}>
-                        <td style={{ fontWeight: 700 }}>{m.name}</td>
-                        <td>{m.specialty}</td>
-                        <td><Badge status={m.availabilityStatus} /></td>
-                        <td style={{ fontWeight: 600 }}>{m.totalAssignedJobs}</td>
-                        <td style={{ fontWeight: 700, color: 'var(--success-text)' }}>{m.completedJobs}</td>
-                        <td>{m.activeJobs}</td>
-                        <td style={{ fontWeight: 800, color: 'var(--primary)' }}>
-                          Rs. {m.totalRevenueHandled.toLocaleString()}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Card className="overflow-hidden">
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Technician Name</TableHead>
+                        <TableHead>Specialty</TableHead>
+                        <TableHead>Availability Status</TableHead>
+                        <TableHead>Total Assigned Jobs</TableHead>
+                        <TableHead>Completed Jobs</TableHead>
+                        <TableHead>Active Jobs</TableHead>
+                        <TableHead>Total Service Revenue Handled</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {mechanicsReport.map((m) => (
+                        <TableRow key={m.id}>
+                          <TableCell className="font-bold">{m.name}</TableCell>
+                          <TableCell>{m.specialty}</TableCell>
+                          <TableCell><Badge status={m.availabilityStatus} /></TableCell>
+                          <TableCell className="font-semibold">{m.totalAssignedJobs}</TableCell>
+                          <TableCell className="font-bold text-success-foreground">{m.completedJobs}</TableCell>
+                          <TableCell>{m.activeJobs}</TableCell>
+                          <TableCell className="font-extrabold text-primary">
+                            Rs. {m.totalRevenueHandled.toLocaleString()}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </Card>
             )}
           </div>
         )}
@@ -1129,57 +992,48 @@ export const Reports = () => {
           onClose={() => setIsExpenseModalOpen(false)}
           footer={
             <>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setIsExpenseModalOpen(false)}
-                disabled={expenseSubmitting}
-              >
+              <Button variant="secondary" onClick={() => setIsExpenseModalOpen(false)} disabled={expenseSubmitting}>
                 Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleAddExpense}
-                disabled={expenseSubmitting}
-              >
+              </Button>
+              <Button onClick={handleAddExpense} disabled={expenseSubmitting}>
                 {expenseSubmitting ? 'Saving...' : 'Record Expense'}
-              </button>
+              </Button>
             </>
           }
         >
-          <form onSubmit={handleAddExpense}>
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Expense Date <span className="req">*</span></label>
-                <input
+          <form onSubmit={handleAddExpense} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label required>Expense Date</Label>
+                <Input
                   type="date"
-                  className="form-input"
                   value={expenseForm.expenseDate}
                   onChange={(e) => setExpenseForm({ ...expenseForm, expenseDate: e.target.value })}
                   required
                 />
               </div>
-
-              <div className="form-group">
-                <label className="form-label">Category <span className="req">*</span></label>
-                <select
-                  className="form-select"
+              <div>
+                <Label required>Category</Label>
+                <Select
                   value={expenseForm.category}
-                  onChange={(e) => setExpenseForm({ ...expenseForm, category: e.target.value })}
+                  onValueChange={(val) => setExpenseForm({ ...expenseForm, category: val })}
                 >
-                  {expenseCategories.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {expenseCategories.map((c) => (
+                      <SelectItem key={c} value={c}>{c}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Expense Description <span className="req">*</span></label>
-              <input
+            <div>
+              <Label required>Expense Description</Label>
+              <Input
                 type="text"
-                className="form-input"
                 value={expenseForm.description}
                 onChange={(e) => setExpenseForm({ ...expenseForm, description: e.target.value })}
                 placeholder="e.g. Workshop electricity bill, Brake cleaner sprays, Delivery fee"
@@ -1188,25 +1042,22 @@ export const Reports = () => {
               />
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Amount (Rs.) <span className="req">*</span></label>
-                <input
+            <div className="grid grid-cols-2 gap-3.5">
+              <div>
+                <Label required>Amount (Rs.)</Label>
+                <Input
                   type="number"
                   step="any"
-                  className="form-input"
                   value={expenseForm.amount}
                   onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })}
                   placeholder="e.g. 4500"
                   required
                 />
               </div>
-
-              <div className="form-group">
-                <label className="form-label">Receipt / Voucher Reference No.</label>
-                <input
+              <div>
+                <Label>Receipt / Voucher Reference No.</Label>
+                <Input
                   type="text"
-                  className="form-input"
                   value={expenseForm.referenceNo}
                   onChange={(e) => setExpenseForm({ ...expenseForm, referenceNo: e.target.value })}
                   placeholder="e.g. VOUCH-102"

@@ -18,6 +18,27 @@ export const canAccessModule = (role, moduleId) => {
   return allowed.includes(role)
 }
 
+export const ACTION_PERMISSIONS = {
+  'customers.create': ['admin_owner', 'receptionist_service_advisor'],
+  'customers.edit': ['admin_owner', 'receptionist_service_advisor'],
+  'vehicles.create': ['admin_owner', 'receptionist_service_advisor'],
+  'vehicles.edit': ['admin_owner', 'receptionist_service_advisor'],
+  'vehicles.delete': ['admin_owner'],
+  'jobs.create': ['admin_owner', 'receptionist_service_advisor'],
+  'jobs.cancel': ['admin_owner', 'receptionist_service_advisor'],
+  'jobs.edit_tasks': ['admin_owner', 'receptionist_service_advisor', 'mechanic'],
+  'invoices.void': ['admin_owner'],
+  'payments.record': ['admin_owner', 'inventory_billing']
+}
+
+export const canPerformAction = (userOrRole, actionKey) => {
+  const role = typeof userOrRole === 'string' ? userOrRole : userOrRole?.role
+  if (!role) return false
+  if (role === 'admin_owner') return true
+  const allowed = ACTION_PERMISSIONS[actionKey] || []
+  return allowed.includes(role)
+}
+
 export const getDefaultTabForRole = (role) => {
   switch (role) {
     case 'mechanic':
