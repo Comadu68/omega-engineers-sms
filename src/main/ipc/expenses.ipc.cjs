@@ -16,8 +16,8 @@ const register = (customIpcMain = null) => {
   })
 
   ipcMain.handle('expenses:remove', async (event, id) => {
-    authorize(event, BILLING)
-    return expenseService.remove(id)
+    const caller = authorize(event, BILLING)
+    return expenseService.remove(id, { userId: caller.id })
   })
 
   ipcMain.handle('expenses:getCategories', async (event) => {

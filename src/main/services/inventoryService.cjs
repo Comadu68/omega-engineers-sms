@@ -1,5 +1,7 @@
 const dbHelper = require('../../database/db.cjs')
 const { normalizeSriLankanPhone } = require('../utils/phoneUtils.cjs')
+const { todayLocal } = require('../utils/dates.cjs')
+const { logAudit } = require('../utils/auditUtils.cjs')
 
 /**
  * Strict parser for numeric inputs.
@@ -92,7 +94,7 @@ const validateSku = (sku, existingItemId = null) => {
 }
 
 const generateBatchNo = (itemId) => {
-  const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+  const dateStr = todayLocal().replace(/-/g, '')
   const randomSuffix = Math.floor(100 + Math.random() * 900)
   return `BATCH-${dateStr}-${itemId}-${randomSuffix}`
 }
@@ -240,7 +242,7 @@ const createItem = ({
         unitCost: bCost,
         supplierId: initialBatch.supplierId || defaultSupplierId || null,
         supplierDocumentNo: initialBatch.supplierDocumentNo || '',
-        receivedAt: initialBatch.receivedAt || new Date().toISOString().slice(0, 10),
+        receivedAt: initialBatch.receivedAt || todayLocal(),
         batchNo: initialBatch.batchNo || null,
         expiryDate: initialBatch.expiryDate || null,
         notes: initialBatch.notes || ''
@@ -374,7 +376,8 @@ const receiveBatch = ({
   receivedQty,
   unitCost = 0,
   expiryDate = null,
-  notes = ''
+  notes = '',
+  userId = null
 } = {}) => {
   if (!inventoryItemId) {
     throw new Error('Inventory item is required.')
@@ -400,7 +403,7 @@ const receiveBatch = ({
     }
   }
 
-  const dateStr = receivedAt || new Date().toISOString().slice(0, 10)
+  const dateStr = receivedAt || todayLocal()
 
   return dbHelper.runTransaction(() => {
     const result = dbHelper.runSql(
@@ -419,6 +422,19 @@ const receiveBatch = ({
         notes ? notes.trim() : ''
       ]
     )
+
+    logAudit({
+      userId: userId || null,
+      action: 'receive_stock_batch',
+      entityType: 'inventory_batch',
+      entityId: String(result.lastInsertRowid),
+      details: {
+        inventoryItemId,
+        batchNo: batchNumber,
+        receivedQty: qty,
+        unitCost: cost
+      }
+    })
 
     return dbHelper.queryOne(
       `SELECT b.*, s.name AS supplierName

@@ -18,18 +18,18 @@ const register = (customIpcMain = null) => {
   })
 
   ipcMain.handle('mechanics:create', async (event, data) => {
-    authorize(event, FRONT_DESK)
-    return mechanicService.create(data)
+    const caller = authorize(event, FRONT_DESK)
+    return mechanicService.create(data, { callerUserId: caller.id })
   })
 
   ipcMain.handle('mechanics:update', async (event, { id, data } = {}) => {
-    authorize(event, FRONT_DESK)
-    return mechanicService.update(id, data)
+    const caller = authorize(event, FRONT_DESK)
+    return mechanicService.update(id, data, { callerUserId: caller.id })
   })
 
   ipcMain.handle('mechanics:updateStatus', async (event, { id, status } = {}) => {
-    authorize(event, STATUS_ROLES)
-    return mechanicService.updateStatus(id, status)
+    const caller = authorize(event, STATUS_ROLES)
+    return mechanicService.updateStatus(id, status, { callerUserId: caller.id })
   })
 }
 

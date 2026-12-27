@@ -84,7 +84,7 @@ async function runReportsTests() {
     assert.strictEqual(daily.totalDiscount, 1000, 'Daily totalDiscount tracks invoice discounts')
     assert.strictEqual(daily.netBilledRevenue, 7000, 'Daily netBilledRevenue subtracts invoice discount')
     assert.strictEqual(daily.partsCogs, 2000)
-    assert.strictEqual(daily.grossProfit, 6000, 'Gross profit must be 8000 - 2000 = 6000')
+    assert.strictEqual(daily.grossProfit, 5000, 'Gross profit (net of discount) must be 7000 - 2000 = 5000')
 
     // 2. Single-bounded Date Filters in salesReport & mechanicPerformanceReport
     const futureSales = reportService.salesReport({ dateFrom: '2099-01-01' })

@@ -7,6 +7,8 @@ import {
   Plus
 } from 'lucide-react'
 import { Badge } from '../components/Badge'
+import { canAccessModule } from '../utils/permissions'
+import { canPerformAction } from '../utils/actionPermissions'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, KpiCard } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -20,7 +22,8 @@ import {
 } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 
-export const Dashboard = ({ onNavigate, onOpenNewJob }) => {
+export const Dashboard = ({ onNavigate, onOpenNewJob, currentUser }) => {
+  const userRole = currentUser?.role || ''
   const [loading, setLoading] = useState(true)
   const [stats, setStats] = useState({
     todayJobs: 0,
@@ -195,10 +198,12 @@ export const Dashboard = ({ onNavigate, onOpenNewJob }) => {
                 <AlertTriangle size={16} className="text-warning" />
                 <span>Low-Stock Inventory Alerts</span>
               </CardTitle>
-              <Button size="sm" variant="secondary" onClick={() => onNavigate('inventory')}>
-                <span>Manage Stock</span>
-                <ArrowRight size={13} />
-              </Button>
+              {canAccessModule(userRole, 'inventory') && (
+                <Button size="sm" variant="secondary" onClick={() => onNavigate('inventory')}>
+                  <span>Manage Stock</span>
+                  <ArrowRight size={13} />
+                </Button>
+              )}
             </CardHeader>
             <CardContent className="p-0">
               {lowStockItems.length === 0 ? (
@@ -228,13 +233,15 @@ export const Dashboard = ({ onNavigate, onOpenNewJob }) => {
                           </TableCell>
                           <TableCell>{item.minimumStockLevel} units</TableCell>
                           <TableCell>
-                            <Button
-                              size="sm"
-                              onClick={() => onNavigate('inventory', { receiveItem: item })}
-                            >
-                              <Plus size={13} />
-                              <span>Receive Batch</span>
-                            </Button>
+                            {canAccessModule(userRole, 'inventory') && (
+                              <Button
+                                size="sm"
+                                onClick={() => onNavigate('inventory', { receiveItem: item })}
+                              >
+                                <Plus size={13} />
+                                <span>Receive Batch</span>
+                              </Button>
+                            )}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -252,10 +259,12 @@ export const Dashboard = ({ onNavigate, onOpenNewJob }) => {
           <Card>
             <CardHeader>
               <CardTitle>Today&apos;s Appointments</CardTitle>
-              <Button size="sm" variant="secondary" onClick={() => onNavigate('appointments')}>
-                <span>Calendar</span>
-                <ArrowRight size={13} />
-              </Button>
+              {canAccessModule(userRole, 'appointments') && (
+                <Button size="sm" variant="secondary" onClick={() => onNavigate('appointments')}>
+                  <span>Calendar</span>
+                  <ArrowRight size={13} />
+                </Button>
+              )}
             </CardHeader>
             <CardContent>
               {todayAppointments.length === 0 ? (
@@ -283,7 +292,7 @@ export const Dashboard = ({ onNavigate, onOpenNewJob }) => {
                       </div>
                       <div className="shrink-0 text-right">
                         <Badge status={a.status} />
-                        {a.status === 'scheduled' && (
+                        {a.status === 'scheduled' && canPerformAction(currentUser, 'jobs.create') && (
                           <div className="mt-1.5">
                             <Button
                               size="xs"
@@ -311,10 +320,12 @@ export const Dashboard = ({ onNavigate, onOpenNewJob }) => {
           <Card>
             <CardHeader>
               <CardTitle>Mechanic Roster &amp; Workload</CardTitle>
-              <Button size="sm" variant="secondary" onClick={() => onNavigate('mechanics')}>
-                <span>View Roster</span>
-                <ArrowRight size={13} />
-              </Button>
+              {canAccessModule(userRole, 'mechanics') && (
+                <Button size="sm" variant="secondary" onClick={() => onNavigate('mechanics')}>
+                  <span>View Roster</span>
+                  <ArrowRight size={13} />
+                </Button>
+              )}
             </CardHeader>
             <CardContent>
               {mechanics.length === 0 ? (

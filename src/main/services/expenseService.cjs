@@ -1,4 +1,7 @@
 const dbHelper = require('../../database/db.cjs')
+const { todayLocal } = require('../utils/dates.cjs')
+const { logAudit } = require('../utils/auditUtils.cjs')
+const { asOptionalTrimmedString } = require('../utils/coerce.cjs')
 
 const EXPENSE_CATEGORIES = [
   'Wages / Labour',
@@ -53,39 +56,71 @@ const create = ({
   amount,
   referenceNo = '',
   userId = null
-}) => {
-  const expenseAmount = parseFloat(amount)
-  if (!category || !description || isNaN(expenseAmount) || expenseAmount < 0) {
-    throw new Error('Category, description, and a valid non-negative amount are required.')
+} = {}) => {
+  const cleanCategory = asOptionalTrimmedString(category) || ''
+  const cleanDescription = asOptionalTrimmedString(description) || ''
+  if (!cleanCategory || !cleanDescription) {
+    throw new Error('Category and description are required.')
   }
 
-  const dateStr = expenseDate || new Date().toISOString().slice(0, 10)
+  const expenseAmount =
+    typeof amount === 'boolean' || amount === '' || amount === null || amount === undefined
+      ? NaN
+      : Number(amount)
+  if (!Number.isFinite(expenseAmount) || expenseAmount <= 0) {
+    throw new Error('A positive amount is required.')
+  }
 
-  const res = dbHelper.runSql(
-    `INSERT INTO expenses (expense_date, category, description, amount, reference_no, recorded_by)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [
-      dateStr,
-      category.trim(),
-      description.trim(),
-      expenseAmount,
-      referenceNo ? referenceNo.trim() : null,
-      userId
-    ]
-  )
+  const dateStr = asOptionalTrimmedString(expenseDate) || todayLocal()
+  const cleanRef = asOptionalTrimmedString(referenceNo) || null
 
-  return dbHelper.queryOne(
-    `SELECT e.*, u.display_name AS recordedByName
-     FROM expenses e
-     LEFT JOIN users u ON u.id = e.recorded_by
-     WHERE e.id = ?`,
-    [res.lastInsertRowid]
-  )
+  return dbHelper.runTransaction(() => {
+    const res = dbHelper.runSql(
+      `INSERT INTO expenses (expense_date, category, description, amount, reference_no, recorded_by)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [dateStr, cleanCategory, cleanDescription, expenseAmount, cleanRef, userId || null]
+    )
+
+    logAudit({
+      userId: userId || null,
+      action: 'create_expense',
+      entityType: 'expense',
+      entityId: String(res.lastInsertRowid),
+      details: { category: cleanCategory, amount: expenseAmount }
+    })
+
+    return dbHelper.queryOne(
+      `SELECT e.*, u.display_name AS recordedByName
+       FROM expenses e
+       LEFT JOIN users u ON u.id = e.recorded_by
+       WHERE e.id = ?`,
+      [res.lastInsertRowid]
+    )
+  })
 }
 
-const remove = (id) => {
-  dbHelper.runSql('DELETE FROM expenses WHERE id = ?', [id])
-  return { success: true }
+const remove = (id, { userId = null } = {}) => {
+  return dbHelper.runTransaction(() => {
+    const existing = dbHelper.queryOne(
+      'SELECT id, category, amount FROM expenses WHERE id = ?',
+      [id]
+    )
+    if (!existing) {
+      throw new Error('Expense not found.')
+    }
+
+    dbHelper.runSql('DELETE FROM expenses WHERE id = ?', [id])
+
+    logAudit({
+      userId: userId || null,
+      action: 'delete_expense',
+      entityType: 'expense',
+      entityId: String(id),
+      details: { category: existing.category, amount: existing.amount }
+    })
+
+    return { success: true }
+  })
 }
 
 const getCategories = () => EXPENSE_CATEGORIES

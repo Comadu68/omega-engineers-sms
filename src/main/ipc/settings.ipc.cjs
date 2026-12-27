@@ -28,11 +28,11 @@ const register = (customIpcMain = null) => {
   })
 
   ipcMain.handle('settings:update', async (event, { key, value } = {}) => {
-    authorize(event, [R.ADMIN])
+    const caller = authorize(event, [R.ADMIN])
     if (PROTECTED_BACKUP_SETTINGS.has(String(key))) {
       throw new Error('This setting is managed by the secure backup engine and cannot be modified directly.')
     }
-    const updated = settingsService.update(key, value)
+    const updated = settingsService.update(key, value, { callerUserId: caller.id })
     if (String(key) === 'idle_lock_minutes') {
       notifyAlertsUpdated()
     }
@@ -40,7 +40,7 @@ const register = (customIpcMain = null) => {
   })
 
   ipcMain.handle('settings:updateMultiple', async (event, settingsMap) => {
-    authorize(event, [R.ADMIN])
+    const caller = authorize(event, [R.ADMIN])
     const sanitized = {}
     if (settingsMap && typeof settingsMap === 'object') {
       for (const [k, v] of Object.entries(settingsMap)) {
@@ -49,7 +49,7 @@ const register = (customIpcMain = null) => {
         }
       }
     }
-    return settingsService.updateMultiple(sanitized)
+    return settingsService.updateMultiple(sanitized, { callerUserId: caller.id })
   })
 
   ipcMain.handle('settings:getAuditLogs', async (event, options) => {

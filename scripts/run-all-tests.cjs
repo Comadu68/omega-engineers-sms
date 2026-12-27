@@ -13,7 +13,8 @@ const TEST_SUITES = [
   'tests/ipc-authorization.test.cjs',
   'tests/db-encryption-recovery.test.cjs',
   'tests/storage-backup-alerts.test.cjs',
-  'tests/audit-chain-stepup-lock.test.cjs'
+  'tests/audit-chain-stepup-lock.test.cjs',
+  'tests/dates-local.test.cjs'
 ]
 
 const rootDir = path.join(__dirname, '..')

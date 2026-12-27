@@ -26,8 +26,8 @@ const register = (customIpcMain = null) => {
   })
 
   ipcMain.handle('inventory:receiveBatch', async (event, data) => {
-    authorize(event, BILLING)
-    return inventoryService.receiveBatch(data)
+    const caller = authorize(event, BILLING)
+    return inventoryService.receiveBatch({ ...(data || {}), userId: caller.id })
   })
 
   ipcMain.handle('inventory:getSummary', async (event) => {

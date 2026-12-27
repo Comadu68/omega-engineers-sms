@@ -1,7 +1,8 @@
 const dbHelper = require('../../database/db.cjs')
+const { todayLocal, addDaysLocal } = require('../utils/dates.cjs')
 
 const dailySummary = (selectedDate = null) => {
-  const date = selectedDate || new Date().toISOString().slice(0, 10)
+  const date = selectedDate || todayLocal()
 
   // 1. Service Revenue on date
   const serviceRevRow = dbHelper.queryOne(
@@ -43,8 +44,8 @@ const dailySummary = (selectedDate = null) => {
   )
   const operatingExpenses = expRow ? expRow.totalExpenses : 0
 
-  // 5. Profit calculations
-  const grossProfit = totalRevenue - partsCogs
+  // 5. Profit calculations (net of invoice discounts, matching trend chart & invoices.total)
+  const grossProfit = netBilledRevenue - partsCogs
   const netProfit = grossProfit - operatingExpenses
 
   // 6. Cash Collected on date
@@ -57,9 +58,7 @@ const dailySummary = (selectedDate = null) => {
   // 7. Recent 7-day trend chart comparison
   const trendDays = []
   for (let i = 6; i >= 0; i--) {
-    const d = new Date(date)
-    d.setDate(d.getDate() - i)
-    const dayStr = d.toISOString().slice(0, 10)
+    const dayStr = addDaysLocal(date, -i)
 
     const revDay = dbHelper.queryOne(
       `SELECT COALESCE(SUM(total), 0) AS rev
@@ -245,6 +244,7 @@ const inventoryReport = () => {
            COALESCE(SUM(b.remaining_qty * i.current_selling_price), 0) AS potentialSalesValue
     FROM inventory_items i
     LEFT JOIN inventory_batches b ON b.inventory_item_id = i.id
+    WHERE i.is_active = 1
     GROUP BY i.id
     ORDER BY i.name ASC
   `
